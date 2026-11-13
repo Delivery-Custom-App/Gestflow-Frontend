@@ -1,6 +1,7 @@
 import { formatCantidad } from '../../../lib/utils'
 import { formatCLP } from '../../../lib/formatCLP'
 import { formatChileTime } from '../../../utils/chileDateTime'
+import { esc } from '../../../lib/ticketPrint'
 
 export const STATUS_BADGE = {
   pending:   'bg-yellow-100 text-yellow-700',
@@ -58,8 +59,8 @@ export function openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, tot
 
   const itemsHTML = allItems.map(item => `
     <tr>
-      <td>${formatCantidad(item.quantity)}</td>
-      <td>${item.item_name || item.product_name || '—'}</td>
+      <td>${esc(formatCantidad(item.quantity))}</td>
+      <td>${esc(item.item_name || item.product_name || '—')}</td>
       <td class="right">$${formatCLP(item.unit_price)}</td>
       <td class="right">$${formatCLP(item.total_price)}</td>
     </tr>
@@ -69,7 +70,7 @@ export function openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, tot
 <html>
 <head>
   <meta charset="utf-8"/>
-  <title>${label} ${orderId}</title>
+  <title>${esc(label)} ${esc(orderId)}</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'Courier New', Courier, monospace; font-size: 12px; color: #111; width: 280px; padding: 8px; }
@@ -89,12 +90,12 @@ export function openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, tot
 <body>
   <div class="center">
     <h2>RESTAURANTE</h2>
-    <p style="font-weight:700">${label}</p>
-    <p style="font-family:monospace">${orderId}</p>
+    <p style="font-weight:700">${esc(label)}</p>
+    <p style="font-family:monospace">${esc(orderId)}</p>
   </div>
   <hr/>
-  <div class="row"><span>ATENCION:</span><span>${mesa.name || '—'}</span></div>
-  ${firstOrder?.guests ? `<div class="row"><span>COMENSALES:</span><span>${firstOrder.guests}</span></div>` : ''}
+  <div class="row"><span>ATENCION:</span><span>${esc(mesa.name || '—')}</span></div>
+  ${firstOrder?.guests ? `<div class="row"><span>COMENSALES:</span><span>${esc(firstOrder.guests)}</span></div>` : ''}
   <hr/>
   <table>
     <thead>
