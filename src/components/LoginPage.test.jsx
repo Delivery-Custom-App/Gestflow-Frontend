@@ -58,6 +58,8 @@ describe('LoginPage · errores del backend', () => {
     await entrar(user, 'juan@gmail')
 
     expect(await screen.findByText(MENSAJE_CORREO_INVALIDO)).toBeInTheDocument()
+    // Auditoría F-08: el lector de pantalla anuncia el error.
+    expect(screen.getByRole('alert')).toHaveTextContent(MENSAJE_CORREO_INVALIDO)
     expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
     // La petición salió con el correo tal como se escribió.
     expect(JSON.parse(fetch.mock.calls[0][1].body).email).toBe('juan@gmail')
