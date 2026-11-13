@@ -22,7 +22,7 @@ const CONSULTAS_SIN_COBRO = 2
 
 export const COBRO_EN_CURSO = 'Ya hay un cobro con tarjeta en la máquina para este pedido. Esperando que el cliente pague.'
 
-export default function MercadoPagoModal({ open, orderId, createdAt, total, description, onSuccess, onClose }) {
+export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedido, total, description, onSuccess, onClose }) {
   const [step, setStep]               = useState('select')
   // steps: 'select' | 'cash_amount' | 'point_waiting' | 'point_success'
   const [loading, setLoading]         = useState(false)
@@ -157,7 +157,8 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
     setLoading(true)
     setError(null)
     try {
-      await completeOrderCash(orderId, cashReceivedNumber, createdAt, tipAmount)
+      // C-03: con el estado del pedido (mesas) el cobro no empieza con un 400 de transición inválida.
+      await completeOrderCash(orderId, cashReceivedNumber, createdAt, tipAmount, ...(estadoPedido ? [{ estadoActual: estadoPedido }] : []))
       reset()
       onSuccess('CASH', tipAmount)
     } catch (err) {

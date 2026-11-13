@@ -703,6 +703,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           open={showMPModal}
           orderId={firstOrder.id}
           createdAt={firstOrder.created_at}
+          estadoPedido={firstOrder.status_v2}
           total={totalACobrar}
           description={`Mesa ${mesa.name || mesa.numero || ''}${variosPedidos ? ` · pedido 1 de ${pedidosActivos}` : ''}`.trim()}
           onSuccess={handlePaymentSuccess}

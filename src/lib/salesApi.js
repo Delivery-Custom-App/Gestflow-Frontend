@@ -675,18 +675,34 @@ export async function updateOrderFields(orderId, fields = {}, createdAt) {
   return mapOrderOut(updated)
 }
 
+const CAMINO_RESTAURANTE = ['open', 'preparing', 'ready']
+const esTransicionInvalida = (err) =>
+  Number(err?.status) === 400 && /transici[oó]n inv[aá]lida/i.test(String(err?.detail || err?.message || ''))
+
 /**
  * Completa una orden con su método de pago. En RESTAURANT el backend exige
- * caminar open→preparing→ready→completed, así que ante un 400 por transición
- * inválida se recorren los estados intermedios y se reintenta.
+ * caminar open→preparing→ready→completed.
+ * - Con `estadoActual` (la pantalla de la mesa lo conoce) se recorren antes los
+ *   estados que faltan: el cobro no empieza con un 400 (auditoría C-03). Si la
+ *   cocina ya lo había avanzado, ese paso responde 400 y se sigue con el próximo.
+ * - Sin él, se intenta completar y, ante un 400 por transición inválida, se
+ *   recorren los estados intermedios y se reintenta.
  */
-export async function completeOrder(orderId, paymentMethod, createdAt, extra = {}) {
+export async function completeOrder(orderId, paymentMethod, createdAt, extra = {}, { estadoActual } = {}) {
   const fields = { payment_method: paymentMethod, ...extra }
+  const desde = CAMINO_RESTAURANTE.indexOf(String(estadoActual || '').toLowerCase())
+  if (desde >= 0) {
+    for (const paso of CAMINO_RESTAURANTE.slice(desde + 1)) {
+      // Secuencial a propósito: cada paso depende del anterior.
+      // oxlint-disable-next-line react-doctor/async-await-in-loop
+      await updateOrderStatus(orderId, paso, createdAt).catch((err) => { if (!esTransicionInvalida(err)) throw err })
+    }
+    return updateOrderStatus(orderId, 'completed', createdAt, fields)
+  }
   try {
     return await updateOrderStatus(orderId, 'completed', createdAt, fields)
   } catch (err) {
-    const msg = String(err?.message || err?.detail || '')
-    if (!/transici[oó]n inv[aá]lida|400/i.test(msg)) throw err
+    if (!esTransicionInvalida(err)) throw err
     await updateOrderStatus(orderId, 'preparing', createdAt)
     await updateOrderStatus(orderId, 'ready', createdAt)
     return updateOrderStatus(orderId, 'completed', createdAt, fields)
@@ -694,8 +710,8 @@ export async function completeOrder(orderId, paymentMethod, createdAt, extra = {
 }
 
 /** Completa orden (cobro efectivo). */
-export async function completeOrderCash(orderId, _cashReceived, createdAt, tipAmount = 0) {
-  return completeOrder(orderId, 'cash', createdAt, { tip_amount: tipAmount })
+export async function completeOrderCash(orderId, _cashReceived, createdAt, tipAmount = 0, opciones = {}) {
+  return completeOrder(orderId, 'cash', createdAt, { tip_amount: tipAmount }, opciones)
 }
 
 /** Boleta de la orden (ítems con precios y total) para imprimir el comprobante. */
