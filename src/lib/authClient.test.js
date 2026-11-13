@@ -175,10 +175,10 @@ describe('authClient — el error se lee aunque `detail` sea una lista (#166)', 
     await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Solicitud inválida')
 
     fetch.mockResolvedValueOnce({ ...jsonResponse({ detail: [] }, { ok: false, status: 422 }), statusText: 'Unprocessable Entity' })
-    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Unprocessable Entity')
+    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('No se pudo iniciar sesión')
 
     fetch.mockResolvedValueOnce(jsonResponse({}, { ok: false, status: 400 }))
-    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Error de autenticacion')
+    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('No se pudo iniciar sesión')
   })
 
   it('un `detail` en forma de objeto tampoco queda como «[object Object]»', async () => {

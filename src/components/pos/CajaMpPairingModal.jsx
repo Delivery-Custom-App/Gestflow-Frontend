@@ -126,7 +126,7 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
         onUpdated()
       } else {
         setStep('awaiting_pairing')
-        setInfo('Todavía no detectamos la terminal. Verifica que hayas elegido esta caja física en la terminal y volvé a intentar.')
+        setInfo('Todavía no detectamos la terminal. Verifica que hayas elegido esta caja física en la terminal y vuelve a intentar.')
       }
     } catch (e) {
       setError(e?.message || 'Error al verificar el emparejamiento')
@@ -301,9 +301,9 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
                 <p className="text-sm font-semibold text-blue-900 mb-2">Emparejá la terminal física</p>
                 <ol className="text-xs text-blue-700 space-y-1 list-decimal list-inside">
                   <li>Enciende la terminal Point Smart.</li>
-                  <li>Desde tu celular, abrí la app de Mercado Pago con la cuenta conectada.</li>
+                  <li>Desde tu celular, abre la app de Mercado Pago con la cuenta conectada.</li>
                   <li>Escaneá el código QR que muestra la terminal.</li>
-                  <li>En la terminal, seleccioná la caja física: <span className="font-bold">{caja?.name}</span>.</li>
+                  <li>En la terminal, selecciona la caja física: <span className="font-bold">{caja?.name}</span>.</li>
                 </ol>
               </div>
               {info && <p className="text-xs text-[hsl(var(--muted-foreground))]">{info}</p>}

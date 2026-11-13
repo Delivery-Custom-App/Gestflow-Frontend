@@ -137,7 +137,7 @@ export function AppAuthProvider({ children }) {
     setSuccessMessage('')
 
     if (!email || !password) {
-      setErrorMessage('Ingresa correo y contrasena para continuar.')
+      setErrorMessage('Ingresa tu correo y tu contraseña para continuar.')
       return
     }
 
@@ -152,14 +152,14 @@ export function AppAuthProvider({ children }) {
       const accessToken = session.access_token
       if (!accessToken) {
         await clearPreviousSession()
-        setErrorMessage('No se recibio access_token al iniciar sesion')
+        setErrorMessage('El servidor no devolvió la sesión. Intenta de nuevo.')
         return
       }
 
       const sessionUser = session.user || await fetchCurrentUser(accessToken)
       if (!sessionUser) {
         await clearPreviousSession()
-        setErrorMessage('No se recibio el usuario autenticado')
+        setErrorMessage('El servidor no devolvió tu usuario. Intenta de nuevo.')
         return
       }
 
@@ -178,7 +178,7 @@ export function AppAuthProvider({ children }) {
       }
     } catch (error) {
       await clearPreviousSession()
-      setErrorMessage(error?.message || 'Error de autenticacion')
+      setErrorMessage(error?.message || 'No se pudo iniciar sesión')
     } finally {
       setIsLoading(false)
     }

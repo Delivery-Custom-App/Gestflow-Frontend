@@ -235,7 +235,7 @@ function ProductsTable({
           {(() => {
             const from = items.length === 0 ? 0 : (currentPage - 1) * pageSize + 1
             const to = (currentPage - 1) * pageSize + items.length
-            return `Mostrando ${from}–${to} de ${totalCount} productos`
+            return `Mostrando ${from}–${to} de ${totalCount} producto${totalCount === 1 ? '' : 's'}`
           })()}
         </p>
       ) : null}

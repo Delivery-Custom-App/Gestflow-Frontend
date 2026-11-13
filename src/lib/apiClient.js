@@ -8,7 +8,7 @@ async function getSession(forceRefresh = false) {
   if (forceRefresh) {
     const refreshed = await refreshSession()
     if (!refreshed?.access_token) {
-      throw new Error('No hay sesion activa')
+      throw new Error('No hay sesión activa')
     }
 
     return refreshed
@@ -21,7 +21,7 @@ async function getSession(forceRefresh = false) {
 
   const refreshed = await refreshSession()
   if (!refreshed?.access_token) {
-    throw new Error('No hay sesion activa')
+    throw new Error('No hay sesión activa')
   }
 
   return refreshed

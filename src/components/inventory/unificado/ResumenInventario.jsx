@@ -136,7 +136,7 @@ export default function ResumenInventario({ localId, filas = [], loading, recarg
                         stroke="hsl(var(--card))" strokeWidth={2} isAnimationActive={false}>
                         {distribucion.map((d) => <Cell key={d.id} fill={d.color} />)}
                       </Pie>
-                      <Tooltip formatter={(v, nombre) => [`${v} productos`, nombre]}
+                      <Tooltip formatter={(v, nombre) => [`${v} producto${v === 1 ? '' : 's'}`, nombre]}
                         contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }} />
                     </PieChart>
                   </ResponsiveContainer>

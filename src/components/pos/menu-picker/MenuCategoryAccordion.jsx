@@ -26,7 +26,7 @@ export default function MenuCategoryAccordion({ label, color = null, items = [],
           </span>
           <div className="text-left">
             <p className="text-base font-black leading-tight">{label}</p>
-            <p className="text-xs font-medium text-[hsl(var(--muted-foreground))]">{items.length} productos</p>
+            <p className="text-xs font-medium text-[hsl(var(--muted-foreground))]">{items.length} producto{items.length === 1 ? '' : 's'}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">

@@ -15,7 +15,7 @@ import { avisoDeMercadoPago, origenesConfiables } from '../../lib/avisoMercadoPa
 
 const EMPTY_MANUAL = { mp_pos_id: '', name: '' }
 const MP_POS_WEBHOOKS = isV2FeatureEnabled('mpPosWebhooks')
-const FEATURE_SOON_MSG = 'Todavía no está disponible. Probá de nuevo más tarde.'
+const FEATURE_SOON_MSG = 'Todavía no está disponible. Prueba de nuevo más tarde.'
 
 function pointMachineId(value) {
   const raw = String(value || '').trim()
@@ -118,7 +118,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
       authorizationUrl = authorization_url
     } catch (err) {
       if (err.status === 401) {
-        toast.error('Tu sesión expiró. Volvé a iniciar sesión para conectar MercadoPago.')
+        toast.error('Tu sesión expiró. Vuelve a iniciar sesión para conectar MercadoPago.')
       } else {
         toast.error('No se pudo iniciar la conexión con MercadoPago: ' + err.message)
       }
@@ -151,7 +151,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
         toast.success('¡Cuenta MercadoPago conectada!')
         fetchAll()
       } else {
-        toast.error('No se pudo conectar la cuenta. Intentá de nuevo.')
+        toast.error('No se pudo conectar la cuenta. Intenta de nuevo.')
       }
     }
 
@@ -176,7 +176,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
   // ── Manual token handlers ─────────────────────────────────────────────────
   async function handleSaveToken(e) {
     e.preventDefault()
-    if (!tokenInput.trim()) { toast.error('Ingresá el token'); return }
+    if (!tokenInput.trim()) { toast.error('Ingresa el token'); return }
     setSavingCred(true)
     try {
       await apiRequest(`/locals/${localId}/mp-settings`, {
@@ -411,7 +411,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
 
                 {mpStatus?.oauth_available !== true && (
                   <p className="text-xs text-center text-[hsl(var(--muted-foreground))]">
-                    La conexión rápida no está disponible ahora. Usá la opción avanzada más abajo.
+                    La conexión rápida no está disponible ahora. Usa la opción avanzada más abajo.
                   </p>
                 )}
               </div>
@@ -500,7 +500,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                             <span className="text-xs text-[hsl(var(--muted-foreground))]">
                               {pos.operating_mode === 'PDV'
                                 ? 'Cobro automático: la app envía el monto al lector.'
-                                : 'Cobro manual: escribís el monto en el lector.'}
+                                : 'Cobro manual: escribes el monto en el lector.'}
                             </span>
                           </div>
                           <Button

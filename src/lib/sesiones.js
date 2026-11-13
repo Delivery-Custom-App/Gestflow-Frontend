@@ -3,7 +3,7 @@ import { resumirUserAgent } from './dispositivo'
 
 export { resumirUserAgent }
 
-export const MENSAJE_SESION_EXPIRADA = 'Tu sesion expiro. Ingresa nuevamente.'
+export const MENSAJE_SESION_EXPIRADA = 'Tu sesión expiró. Ingresa nuevamente.'
 
 /**
  * Qué decirle a la persona cuando su sesión termina (T-52), según el

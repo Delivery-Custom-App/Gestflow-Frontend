@@ -417,7 +417,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
         ) : categorizedItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">No hay productos en venta para este local</p>
-            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Menú (misma carta que Mesas).</p>
+            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Productos (misma carta que Mesas).</p>
           </div>
         ) : (
           categorizedItems.map(cat => (

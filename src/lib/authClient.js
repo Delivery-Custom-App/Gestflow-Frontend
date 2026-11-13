@@ -100,7 +100,7 @@ async function parseAuthResponse(response) {
     // #166: `detail` puede ser una lista de errores de validación (422): se da en texto.
     // Import dinámico porque apiClient ya importa este archivo.
     const { formatApiErrorDetail } = await import('./apiClient')
-    throw new Error(formatApiErrorDetail(json?.detail) || json?.message || response.statusText || 'Error de autenticacion')
+    throw new Error(formatApiErrorDetail(json?.detail) || json?.message || 'No se pudo iniciar sesión')
   }
 
   // Backend V2: { access_token, token_type }

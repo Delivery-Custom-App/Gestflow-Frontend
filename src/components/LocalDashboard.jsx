@@ -327,7 +327,7 @@ function LocalDashboard() {
                       <XAxis dataKey="name" fontSize={11} tickLine={false} axisLine={false} tick={{ fill: 'hsl(var(--muted-foreground))' }} />
                       <YAxis fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} tick={{ fill: 'hsl(var(--muted-foreground))' }} width={28} />
                       <Tooltip
-                        formatter={(v, n) => [`${v} productos`, n]}
+                        formatter={(v, n) => [`${v} producto${v === 1 ? '' : 's'}`, n]}
                         cursor={{ fill: 'hsl(var(--accent))' }}
                         contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '8px', fontSize: 12 }}
                       />

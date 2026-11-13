@@ -103,11 +103,11 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
           return
         }
         if (s.point_charge_expired) {
-          volverAElegir({ error: `No detectamos el pago en la terminal. Verificá que cobraste exactamente ${fmt(paymentTotal)} y volvé a enviar el cobro.` })
+          volverAElegir({ error: `No detectamos el pago en la terminal. Verifica que cobraste exactamente ${fmt(paymentTotal)} y vuelve a enviar el cobro.` })
           return
         }
         if (s.payment_status === 'REJECTED') {
-          volverAElegir({ error: 'Pago rechazado por la terminal. Podés intentar de nuevo.' })
+          volverAElegir({ error: 'Pago rechazado por la terminal. Puedes intentar de nuevo.' })
           return
         }
         if (s.order_status === 'CANCELLED') {

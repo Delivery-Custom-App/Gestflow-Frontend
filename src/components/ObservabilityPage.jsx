@@ -204,7 +204,7 @@ export default function ObservabilityPage() {
                 <h3 className="text-sm font-bold text-[hsl(var(--foreground))] mb-4">Latencia por endpoint</h3>
                 {endpoints.length === 0 ? (
                   <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                    Aún no hay datos{selectedName ? ` para ${selectedName}` : ''}. Generá tráfico con usuarios del tenant y volvé a refrescar.
+                    Aún no hay datos{selectedName ? ` para ${selectedName}` : ''}. Genera tráfico con usuarios del negocio y vuelve a refrescar.
                   </p>
                 ) : (
                   <div className="flex flex-col divide-y divide-[hsl(var(--border))]">
