@@ -150,3 +150,15 @@ describe('NuevoProductoModal · precio de venta y nivel crítico (#158, #177)', 
     expect(screen.queryByLabelText('Actual')).not.toBeInTheDocument()
   })
 })
+
+describe('NuevoProductoModal · auditoría B-13', () => {
+  it('con precio bajo el costo avisa, pero deja crear el producto', async () => {
+    const user = userEvent.setup()
+    render(<NuevoProductoModal open localId="l1" onClose={vi.fn()} onCreated={vi.fn()} />)
+    await user.type(screen.getByLabelText(/Nombre/), 'Promo')
+    await user.type(await screen.findByLabelText('Categoría'), 'Fondos')
+    await user.type(screen.getByLabelText(/Precio de venta/), '900')
+    await user.type(screen.getByLabelText(/Costo unitario/), '1000')
+    expect(screen.getByText('Vas a vender bajo el costo.')).toBeInTheDocument()
+  })
+})

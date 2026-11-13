@@ -136,6 +136,11 @@ describe('ProductsTable · precio y «En venta» por local (#176)', () => {
     unit_cost_clp: 800, price: 1500, local_product_id: 'lp-1', en_venta: true,
   }
 
+  it('auditoría B-13: el nombre se muestra tal como está guardado', () => {
+    render(<ProductsTable {...base} items={[{ ...FILA, product_name: 'Cerveza IPA de la Casa' }]} />)
+    expect(screen.getByText('Cerveza IPA de la Casa')).toBeInTheDocument()
+  })
+
   it('muestra el precio y la categoría bajo el nombre', () => {
     render(<ProductsTable {...base} items={[FILA]} />)
     expect(screen.getByRole('columnheader', { name: 'Precio' })).toBeInTheDocument()

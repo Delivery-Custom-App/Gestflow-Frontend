@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label'
 import { cambiarSiSePrepara, getInventarioDelProducto, patchProduct } from '../../lib/inventoryApi'
 import { sePrepara } from '../../lib/tipoProducto'
 import InterruptorSePrepara from './InterruptorSePrepara'
+import AvisoBajoCosto from './AvisoBajoCosto'
 
 const numInputCls =
   'h-9 w-full rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 text-sm shadow-sm ' +
@@ -128,6 +129,7 @@ export default function EditarProductoModal({ localId, producto, categorias = []
               </div>
             )}
           </div>
+          {conCosto && <AvisoBajoCosto precio={precio} costo={costo} />}
 
           <InterruptorSePrepara id="ep-se-prepara" checked={prepara} onChange={setPrepara} disabled={guardando} />
 

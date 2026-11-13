@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { X, Package } from 'lucide-react'
+import AvisoBajoCosto from './AvisoBajoCosto'
 
 const numInputCls =
   'h-9 w-full rounded-md border border-[hsl(var(--border))] px-3 text-sm shadow-sm ' +
@@ -246,6 +247,7 @@ function NuevoProductoModal({ open, localId, onClose, onSuccess, platoPreparado 
               />
             </div>
           </div>
+          <AvisoBajoCosto precio={price} costo={unitCost} />
 
           {/* Niveles de stock: solo para lo que se cuenta por unidades. */}
           {!prepara && (
