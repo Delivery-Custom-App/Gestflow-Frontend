@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { createPointCharge, getPointOrderStatus, cancelarCobroEnTerminal } from '../../lib/cobroTarjeta'
 import { completeOrderCash, updateOrderFields } from '../../lib/salesApi'
 import { isV2FeatureEnabled } from '../../lib/v2Features'
+import { listarMaquinasDelLocal, maquinaDelTurno } from '../../lib/maquinasCobro'
+import { useTurnoVendedor } from '../../context/turnoVendedor'
 
 const ALL_METHODS = [
   { key: 'CASH',               label: 'Efectivo',          icon: '💵', desc: null },
@@ -22,7 +24,19 @@ const CONSULTAS_SIN_COBRO = 2
 
 export const COBRO_EN_CURSO = 'Ya hay un cobro con tarjeta en la máquina para este pedido. Esperando que el cliente pague.'
 
-export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedido, total, description, onSuccess, onClose }) {
+export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedido, alPaso = false, total, description, onSuccess, onClose }) {
+  // B-08: el turno del vendedor sin máquina de cobro no ofrece la tarjeta (solo efectivo).
+  const turno = useTurnoVendedor()?.turno ?? null
+  const [sinMaquina, setSinMaquina] = useState(false)
+  useEffect(() => {
+    if (!open || !turno || !isV2FeatureEnabled('mercadopagoPoint')) return undefined
+    let vigente = true
+    listarMaquinasDelLocal(turno.local_id)
+      .then((maquinas) => { if (vigente) setSinMaquina(!maquinaDelTurno(turno, maquinas, { alPaso })) })
+      .catch(() => {}) // si no se pudo consultar, se ofrece igual y el backend explica
+    return () => { vigente = false }
+  }, [open, turno, alPaso])
+  const metodos = sinMaquina ? METHODS.filter((m) => m.key !== 'MERCADOPAGO_POINT') : METHODS
   const [step, setStep]               = useState('select')
   // steps: 'select' | 'cash_amount' | 'point_waiting' | 'point_success'
   const [loading, setLoading]         = useState(false)
@@ -302,7 +316,7 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
                   Consumo {fmt(total)} + propina {fmt(tipAmount)} = <strong>{fmt(paymentTotal)}</strong>
                 </p>
               </div>
-              {METHODS.map((m) => (
+              {metodos.map((m) => (
                 <button
                   key={m.key}
                   disabled={loading}
@@ -319,6 +333,11 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
                   )}
                 </button>
               ))}
+              {sinMaquina && (
+                <p className="rounded-lg bg-[hsl(var(--muted))] px-3 py-2 text-xs text-[hsl(var(--muted-foreground))] text-center">
+                  Tu turno no tiene máquina de cobro: solo puedes cobrar en efectivo.
+                </p>
+              )}
               {info && <p role="status" className="rounded-lg bg-[hsl(var(--accent))] px-3 py-2 text-xs text-[hsl(var(--foreground))] text-center">{info}</p>}
               {error && <p role="alert" className="text-xs text-red-600 text-center pt-1">{error}</p>}
               {error && reintentable && (

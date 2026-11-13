@@ -317,6 +317,7 @@ export default function VentaDirectaView() {
           open={showMPModal}
           orderId={activeOrder.id}
           createdAt={activeOrder.created_at}
+          alPaso
           total={activeOrder.total}
           description="Venta directa"
           onSuccess={handlePaymentSuccess}
