@@ -627,6 +627,21 @@ describe('AppShell — Usuarios por rol', () => {
  * la barra superior lo abre encima del contenido, y se cierra con la X, con
  * Escape, tocando el fondo o al ir a otra pantalla.
  */
+describe('AppShell — auditoría F-01 y F-05', () => {
+  it('bajo 1024 px el menú lateral se abre encima, como en el teléfono', () => {
+    renderShell('loc-mesas')
+    const menu = document.getElementById('menu-lateral')
+    expect(menu).toHaveClass('lg:relative', 'lg:translate-x-0', '-translate-x-full')
+    expect(menu.className).not.toMatch(/(^| )md:/)
+  })
+
+  it('la lista del menú puede desplazarse sin que el pie la tape', () => {
+    renderShell('loc-mesas')
+    const nav = document.querySelector('#menu-lateral nav')
+    expect(nav).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto')
+  })
+})
+
 describe('AppShell — menú en el teléfono', () => {
   const menuLateral = () => document.getElementById('menu-lateral')
   const abierto = () => menuLateral().className.includes(' translate-x-0')
@@ -636,7 +651,8 @@ describe('AppShell — menú en el teléfono', () => {
     renderShell('loc-mesas')
 
     const hamburguesa = screen.getByRole('button', { name: 'Abrir menú' })
-    expect(hamburguesa).toHaveClass('md:hidden')
+    // Auditoría F-01: también en tablet (bajo 1024 px), no solo en el teléfono.
+    expect(hamburguesa).toHaveClass('lg:hidden')
     expect(hamburguesa).toHaveAttribute('aria-controls', 'menu-lateral')
     expect(hamburguesa).toHaveAttribute('aria-expanded', 'false')
     expect(abierto()).toBe(false)
