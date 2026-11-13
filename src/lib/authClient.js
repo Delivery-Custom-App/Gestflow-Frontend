@@ -212,11 +212,30 @@ export async function cambiarLocalActivo(localId) {
   return session
 }
 
-export async function fetchCurrentUser(token) {
-  const response = await fetch(buildUrl('/auth/me'), {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+/** El servidor no contestó o está caído un momento: la sesión sigue siendo válida. */
+export const MENSAJE_SERVIDOR_NO_RESPONDE = 'No se pudo verificar tu cuenta en este momento. Reintenta en unos segundos.'
 
+/**
+ * El usuario de la sesión (`GET /auth/me`).
+ * - `null` si el servidor dice que la sesión ya no sirve (401, 403 o 404): hay que volver a entrar.
+ * - Si no hay respuesta, o el servidor falla (5xx) o pide esperar (429), lanza un error con
+ *   `reintentable: true`: la sesión NO se borra por una caída breve del servidor (auditoría C-01).
+ */
+export async function fetchCurrentUser(token) {
+  let response
+  try {
+    response = await pedir('/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+  } catch (err) {
+    err.reintentable = true
+    throw err
+  }
+
+  if (response.status >= 500 || response.status === 429) {
+    const err = new Error(MENSAJE_SERVIDOR_NO_RESPONDE)
+    err.status = response.status
+    err.reintentable = true
+    throw err
+  }
   if (!response.ok) return null
 
   const json = await response.json().catch(() => null)
