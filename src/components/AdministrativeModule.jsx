@@ -602,11 +602,13 @@ function FlujoCajaContent({ localId, localNombre = '', cierra = '', usuarioActua
   const turnosAbiertos = cajasList.filter((c) => c.is_active)
   // #162: «Hoy» cuenta solo los turnos de la apertura actual; los viejos que quedaron abiertos van aparte.
   const { actuales: turnosDeAhora, viejos: turnosViejos } = separarTurnosAbiertos(turnosAbiertos, cajasFisicasList, hoyEnChile())
-  const openCajasCount = conPartes ? turnosDeAhora.length : turnosAbiertos.length
+  // B-03: «en turno» son los que siguen vendiendo; uno terminado espera que se cierre su caja.
+  const turnosVendiendo = turnosDeAhora.filter((t) => !t.turno_terminado_at)
+  const openCajasCount = conPartes ? turnosVendiendo.length : turnosAbiertos.length
   const cajasActivas = cajasFisicasList.filter((cf) => cf.is_active !== false)
   const cajasAbiertasCount = cajasActivas.filter((cf) => cf.abierta).length
   // Cuántos turnos abiertos hay en cada caja física, para las tarjetas de «Hoy».
-  const turnosPorCaja = turnosDeAhora.reduce((m, t) => m.set(String(t.caja_fisica_id), (m.get(String(t.caja_fisica_id)) || 0) + 1), new Map())
+  const turnosPorCaja = turnosVendiendo.reduce((m, t) => m.set(String(t.caja_fisica_id), (m.get(String(t.caja_fisica_id)) || 0) + 1), new Map())
   const verTurno = showMovimientos ? (c) => onViewMovimientos({
     ...c,
     vendedor: nombreDeVendedor(usuariosPorId, c.cashier_user_id),
