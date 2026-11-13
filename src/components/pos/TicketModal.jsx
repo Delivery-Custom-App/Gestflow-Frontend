@@ -75,7 +75,10 @@ export default function TicketModal({ tipo = 'comanda', orderId, createdAt, onCl
               <div className="my-3 border-t border-dashed border-[hsl(var(--border))]" />
 
               {items.length === 0 ? (
-                <p className="opacity-70">{esBoleta ? 'Sin ítems' : 'Sin ítems para preparar'}</p>
+                <p className="opacity-70">{esBoleta
+                  ? 'Sin ítems'
+                  // Auditoría B-16: la comanda solo lleva lo que se prepara en cocina.
+                  : 'Este pedido no tiene platos de cocina: las bebidas y los productos listos no van a la comanda.'}</p>
               ) : (
                 <ul className="flex flex-col gap-1">
                   {items.map((item, i) => (
