@@ -12,7 +12,8 @@ const LOCAL = 'loc-mesas'
 const OTRO_LOCAL = 'loc-paso'
 
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { email: 'gerente@demo.gestflow.dev' } }) }))
-vi.mock('../hooks/useLocals', () => ({ useLocals: () => ({ locales: [], loading: false }) }))
+// Los locales del dueño (auditoría B-11: un local que no está en su lista no abre).
+vi.mock('../hooks/useLocals', () => ({ useLocals: () => ({ locales: [{ id: 'loc-mesas' }, { id: 'loc-paso' }], loading: false }) }))
 vi.mock('../components/AppShell', async () => {
   const { Outlet } = await import('react-router')
   return { default: () => <Outlet /> }
