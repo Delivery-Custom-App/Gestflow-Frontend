@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { apiRequest } from './apiClient'
 import { V2_FEATURES } from './v2Features'
-import { cancelarCobroEnTerminal, MENSAJE_COBRO_SIGUE_VIVO, errorDeCobroTarjeta,
+import { cancelarCobroEnTerminal, MENSAJE_CANCELACION_SIN_CONFIRMAR, MENSAJE_COBRO_SIGUE_VIVO, errorDeCobroTarjeta,
   MENSAJE_HAULMER, cancelPointCharge, createPointCharge, getPointOrderStatus, rutaBaseCobroTarjeta,
 } from './cobroTarjeta'
 
@@ -102,5 +102,14 @@ describe('#131 · cancelarCobroEnTerminal', () => {
   it('otros errores (por ejemplo, ya había vencido) se tratan como cancelado, igual que antes', async () => {
     apiRequest.mockRejectedValueOnce(Object.assign(new Error('404'), { status: 404 }))
     expect(await cancelarCobroEnTerminal('o-1')).toEqual({ cancelado: true })
+  })
+
+  it.each([
+    ['sin conexión', Object.assign(new Error('No hay conexión'), { isNetworkError: true })],
+    ['503', Object.assign(new Error('x'), { status: 503 })],
+    ['500', Object.assign(new Error('x'), { status: 500 })],
+  ])('C-02: %s no se da por cancelado: el cobro puede seguir vivo', async (_caso, error) => {
+    apiRequest.mockRejectedValueOnce(error)
+    expect(await cancelarCobroEnTerminal('o-1')).toEqual({ cancelado: false, mensaje: MENSAJE_CANCELACION_SIN_CONFIRMAR })
   })
 })
