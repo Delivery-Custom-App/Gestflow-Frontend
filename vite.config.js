@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'url'
 import path from 'path'
+import { conCsp } from './scripts/cspHtml.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -10,11 +11,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // En el host, localhost:8000. Override: VITE_DEV_PROXY_TARGET.
 const devProxyTarget =
   process.env.VITE_DEV_PROXY_TARGET || 'http://127.0.0.1:8000'
-
-// SEC: hash sha256 del <script> inline de anti-flash de tema en index.html
-// (ver ese bloque, al final del <body>). Si se edita ese script, recalcular:
-// node -e "console.log('sha256-' + require('crypto').createHash('sha256').update(fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1]).digest('base64'))"
-const THEME_SCRIPT_HASH = 'sha256-XLO5nLvcvG7QyzOqVdYjrTamOz61Z08wrps9tgo0BEQ='
 
 /**
  * SEC: CSP compensatoria mientras no hay ADR de cookies HttpOnly (ver
@@ -27,8 +23,8 @@ const THEME_SCRIPT_HASH = 'sha256-XLO5nLvcvG7QyzOqVdYjrTamOz61Z08wrps9tgo0BEQ='
  * y el dev server no arranca. En build no hay HMR, así que es seguro.
  *
  * Limitaciones de <meta> (spec): frame-ancestors, report-uri y sandbox se
- * ignoran acá — necesitan header HTTP real, a configurar en el server
- * (nginx, fuera de este repo; ver hallazgo de headers de seguridad).
+ * ignoran acá — frame-ancestors va como cabecera en nginx/security-headers.conf
+ * (auditoría S-06).
  *
  * style-src: 'unsafe-inline' porque React/Tailwind/framer-motion escriben el
  * atributo style inline en runtime — no hay forma barata de evitarlo sin
@@ -40,23 +36,10 @@ function cspPlugin() {
   return {
     name: 'csp-meta-tag',
     apply: 'build',
-    transformIndexHtml(html) {
-      const csp = [
-        "default-src 'self'",
-        `script-src 'self' '${THEME_SCRIPT_HASH}'`,
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com",
-        "img-src 'self' data: https://*.tile.openstreetmap.org",
-        "connect-src 'self' https://gestflow.mardev.cl https://nominatim.openstreetmap.org",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-      ].join('; ')
-
-      return html.replace(
-        '<meta charset="UTF-8" />',
-        `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp};" />`
-      )
+    transformIndexHtml: {
+      // 'post': las huellas se sacan del HTML tal como queda en dist/.
+      order: 'post',
+      handler: (html) => conCsp(html),
     },
   }
 }
