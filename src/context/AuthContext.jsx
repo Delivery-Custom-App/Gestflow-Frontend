@@ -89,14 +89,12 @@ export function AppAuthProvider({ children }) {
       }
     }
 
-    // El loader se mantiene 600ms extra para evitar un parpadeo al arrancar.
-    let loadingTimer
+    // Auditoría E-06: la app aparece apenas se sabe quién es; antes esperaba 600 ms más.
     checkSession().finally(() => {
-      if (!cancelled) loadingTimer = setTimeout(() => setAppLoading(false), 600)
+      if (!cancelled) setAppLoading(false)
     })
     return () => {
       cancelled = true
-      clearTimeout(loadingTimer)
     }
   }, [clearPreviousSession, intentoSesion])
 

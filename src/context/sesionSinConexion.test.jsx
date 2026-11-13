@@ -78,6 +78,14 @@ describe('AppAuthProvider · revisar la sesión al abrir la app', () => {
     expect(await screen.findByText('usuario:a@b.cl')).toBeInTheDocument()
   })
 
+  it('auditoría E-06: con la sesión válida entra sin la espera fija de 600 ms', async () => {
+    fetch.mockResolvedValue(respuesta(200, USUARIO))
+    const inicio = performance.now()
+    render(<AppAuthProvider><Estado /></AppAuthProvider>)
+    await screen.findByText('usuario:a@b.cl', {}, { timeout: 2000 })
+    expect(performance.now() - inicio).toBeLessThan(500)
+  })
+
   it('con 401 sí borra la sesión y va al login, como antes', async () => {
     fetch.mockResolvedValue(respuesta(401))
     render(<AppAuthProvider><Estado /></AppAuthProvider>)
