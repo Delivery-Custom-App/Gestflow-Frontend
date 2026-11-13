@@ -109,3 +109,15 @@ describe('LoginPage · errores del backend', () => {
     expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
   })
 })
+
+describe('LoginPage · auditoría E-01', () => {
+  it('la foto es la versión liviana en WebP y carga perezosa', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    render(<AppAuthProvider><LoginPage /></AppAuthProvider>)
+    const foto = screen.getByAltText('Equipo fotografiando platos en una mesa')
+    expect(foto).toHaveAttribute('src', '/people-taking-photos-food.webp')
+    expect(foto).toHaveAttribute('loading', 'lazy')
+    expect(foto).toHaveAttribute('decoding', 'async')
+    vi.unstubAllGlobals()
+  })
+})

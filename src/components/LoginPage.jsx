@@ -30,8 +30,12 @@ export default function LoginPage({ onShowRegister }) {
       <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_500px]">
         <section className="relative hidden overflow-hidden bg-[#0D0D1F] text-white lg:flex lg:flex-col lg:justify-between">
           <img
-            src="/people-taking-photos-food.jpg"
+            src="/people-taking-photos-food.webp"
             alt="Equipo fotografiando platos en una mesa"
+            // Auditoría E-01: 1.600 px en WebP (antes 8,7 MB). Perezosa: en el teléfono la sección
+            // está oculta y el navegador no la descarga.
+            loading="lazy"
+            decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-[#0D0D1F]/85 via-[#0D0D1F]/45 to-[#0D0D1F]/20" />
