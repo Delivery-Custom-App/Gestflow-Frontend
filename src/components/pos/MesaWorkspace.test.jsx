@@ -122,6 +122,14 @@ describe('MesaWorkspace', () => {
     expect(refresh).toHaveBeenCalled()
   })
 
+  it.each([['open', 'Pendiente'], ['preparing', 'Preparando'], ['ready', 'En Cobro']])(
+    'auditoría B-05: el estado %s del pedido se muestra como «%s»', (estado, etiqueta) => {
+      setup({ activeOrders: [{ id: 'order-1', status: estado.toUpperCase(), status_v2: estado, items: [] }] })
+      render(<MesaWorkspace mesa={{ ...mesa, state: 'ocupada' }} localId="local1" cajaId="caja1" onBack={vi.fn()} onTableUpdated={vi.fn()} />)
+      expect(screen.getByTestId('estado-pedido')).toHaveTextContent(etiqueta)
+      expect(screen.queryByText('Order ID')).not.toBeInTheDocument()
+    })
+
   it('Cobrar deshabilitado cuando la mesa no tiene orden activa', () => {
     setup({ activeOrders: [] })
     render(<MesaWorkspace mesa={mesa} localId="local1" cajaId="caja1" onBack={() => {}} onTableUpdated={() => {}} />)

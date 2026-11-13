@@ -4,6 +4,7 @@ import { formatChileTime } from '../../../utils/chileDateTime'
 import { esc } from '../../../lib/ticketPrint'
 
 export const STATUS_BADGE = {
+  open:      'bg-yellow-100 text-yellow-700',
   pending:   'bg-yellow-100 text-yellow-700',
   preparing: 'bg-blue-100 text-blue-700',
   ready:     'bg-green-100 text-green-700',
@@ -27,7 +28,9 @@ export const PAYMENT_STATUS_LABEL = {
   CANCELLED:  'Cancelado',
 }
 
+// Claves en minúscula: el estado del backend (`status_v2`). `open` es un pedido recién tomado (auditoría B-05).
 export const STATUS_LABEL = {
+  open:      'Pendiente',
   pending:   'Pendiente',
   preparing: 'Preparando',
   ready:     'En Cobro',

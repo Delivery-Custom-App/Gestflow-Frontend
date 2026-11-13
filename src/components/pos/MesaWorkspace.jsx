@@ -45,6 +45,8 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
   const { updateOrderStatus } = useOrderManagement()
   const { data: menuData, loading: menuLoading, fetch: fetchMenu } = useMenuPOS(localId)
   const { allItems, subtotal, iva, total, firstOrder } = useOrderTotals(detail)
+  // B-05: `status` viene en mayúscula para la UI; las etiquetas usan el estado del backend.
+  const estadoPedido = String(firstOrder?.status_v2 || 'open').toLowerCase()
   // #156: si dos equipos abrieron la mesa a la vez, quedan dos pedidos activos. Se cobran
   // de a uno (primero `firstOrder`) y la mesa se libera recién con el último.
   const pedidosActivos = detail?.active_orders?.length ?? 0
@@ -567,13 +569,13 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           <h3 className="text-sm font-semibold text-[hsl(var(--foreground))] mb-3">Información General</h3>
           <div className="grid grid-cols-2 gap-y-3 gap-x-2 text-sm">
             <div>
-              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Order ID</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Pedido</p>
               <p className="font-mono font-medium text-[hsl(var(--foreground))] text-xs">#{firstOrder?.id?.slice(0, 8).toUpperCase() || '—'}</p>
             </div>
             <div>
               <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Estado</p>
-              <span className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[firstOrder?.status || 'pending']}`}>
-                {STATUS_LABEL[firstOrder?.status || 'pending']}
+              <span data-testid="estado-pedido" className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[estadoPedido] || 'bg-gray-100 text-gray-600'}`}>
+                {STATUS_LABEL[estadoPedido] || estadoPedido}
               </span>
             </div>
             <div>
