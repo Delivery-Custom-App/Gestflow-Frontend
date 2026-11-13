@@ -3,6 +3,8 @@ import { cn } from '@/lib/utils'
 import { formatCLPCurrency as formatMoney } from '../../lib/formatCLP'
 import { cantidadDesdeTexto, etiquetaDenominacion, totalesDelConteo } from '../../lib/efectivo'
 
+export const CANTIDAD_MAXIMA = 99_999
+
 const btnCls = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] transition-colors disabled:opacity-40'
 
 /**
@@ -13,7 +15,8 @@ const btnCls = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl b
 export default function ConteoEfectivo({ cantidades, onChange, disabled = false }) {
   const { filas, totalBilletes, totalMonedas, total } = totalesDelConteo(cantidades)
 
-  const fijar = (valor, cantidad) => onChange({ ...cantidades, [valor]: Math.max(0, cantidad) })
+  // Auditoría B-15: hasta 99.999 unidades por denominación; más es un error de tipeo.
+  const fijar = (valor, cantidad) => onChange({ ...cantidades, [valor]: Math.min(CANTIDAD_MAXIMA, Math.max(0, cantidad)) })
 
   const grupo = (tipo, titulo, totalGrupo) => (
     <section aria-label={titulo} className="flex flex-col gap-2">
@@ -31,13 +34,13 @@ export default function ConteoEfectivo({ cantidades, onChange, disabled = false 
               <Minus size={16} />
             </button>
             <input
-              type="text" inputMode="numeric" aria-label={`Cantidad de ${nombre}`}
+              type="text" inputMode="numeric" maxLength={5} aria-label={`Cantidad de ${nombre}`}
               value={f.cantidad === 0 ? '' : String(f.cantidad)} placeholder="0" disabled={disabled}
               onChange={(e) => fijar(f.valor, cantidadDesdeTexto(e.target.value))}
               className="h-11 w-16 min-w-0 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--background))] text-center text-base font-semibold text-[hsl(var(--foreground))] focus:outline-none focus:ring-2 focus:ring-[hsl(var(--primary)/0.4)]"
             />
             <button type="button" className={btnCls} aria-label={`Agregar uno: ${nombre}`}
-              disabled={disabled} onClick={() => fijar(f.valor, f.cantidad + 1)}>
+              disabled={disabled || f.cantidad >= CANTIDAD_MAXIMA} onClick={() => fijar(f.valor, f.cantidad + 1)}>
               <Plus size={16} />
             </button>
             <span className={cn('ml-auto text-right text-sm tabular-nums',

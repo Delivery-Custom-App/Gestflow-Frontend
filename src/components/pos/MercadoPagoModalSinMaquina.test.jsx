@@ -51,3 +51,30 @@ describe('MercadoPagoModal · turno sin máquina', () => {
     expect(screen.getByRole('button', { name: /MercadoPago Point/ })).toBeInTheDocument()
   })
 })
+
+describe('MercadoPagoModal · auditoría B-15: propina', () => {
+  it('solo acepta dígitos', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    render(<MercadoPagoModal open orderId="o-1" total={4400} description="Venta" onSuccess={vi.fn()} onClose={vi.fn()} />)
+    const campo = screen.getByLabelText('Monto de propina')
+    await user.clear(campo)
+    await user.type(campo, '-5e2.5')
+    expect(campo).toHaveValue('525')
+  })
+
+  it('mayor que el consumo: avisa y no deja cobrar', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    render(<MercadoPagoModal open orderId="o-1" total={4400} description="Venta" onSuccess={vi.fn()} onClose={vi.fn()} />)
+    const campo = screen.getByLabelText('Monto de propina')
+    await user.clear(campo)
+    await user.type(campo, '44000')
+    expect(screen.getByRole('alert')).toHaveTextContent('no puede ser mayor que el consumo')
+    expect(screen.getByRole('button', { name: /Efectivo/ })).toBeDisabled()
+    await user.clear(campo)
+    await user.type(campo, '440')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Efectivo/ })).toBeEnabled()
+  })
+})

@@ -56,6 +56,8 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
   const [tipInput, setTipInput] = useState('0')
 
   const tipAmount = Math.max(0, Math.round(Number(tipInput) || 0))
+  // Auditoría B-15: una propina mayor que el consumo es casi siempre un cero de más.
+  const propinaExcesiva = tipAmount > Math.round(Number(total) || 0)
   const paymentTotal = Math.round(Number(total) || 0) + tipAmount
 
   // #160: al abrir, si la máquina ya tiene el cobro (se recargó la página, se cerró la
@@ -305,21 +307,24 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
                 <label htmlFor="checkout-tip-amount" className="block text-xs text-[hsl(var(--muted-foreground))]">Monto de propina</label>
                 <input
                   id="checkout-tip-amount"
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={9}
                   value={tipInput}
-                  onChange={(event) => { setTipInput(event.target.value); setError(null) }}
+                  onChange={(event) => { setTipInput(event.target.value.replace(/\D/g, '')); setError(null) }}
                   className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 py-2 text-sm"
                 />
                 <p className="text-right text-xs text-[hsl(var(--muted-foreground))]">
                   Consumo {fmt(total)} + propina {fmt(tipAmount)} = <strong>{fmt(paymentTotal)}</strong>
                 </p>
+                {propinaExcesiva && (
+                  <p role="alert" className="text-xs font-medium text-red-600">La propina no puede ser mayor que el consumo: revísala.</p>
+                )}
               </div>
               {metodos.map((m) => (
                 <button
                   key={m.key}
-                  disabled={loading}
+                  disabled={loading || propinaExcesiva}
                   onClick={() => handleSelectMethod(m.key)}
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--accent))] transition-colors text-left disabled:opacity-50"
                 >

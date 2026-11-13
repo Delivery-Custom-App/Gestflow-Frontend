@@ -45,6 +45,19 @@ describe('ConteoEfectivo', () => {
     expect(screen.getByTestId('total-efectivo')).toHaveTextContent('$12.000')
   })
 
+  it('auditoría B-15: cada cantidad admite hasta 5 dígitos', async () => {
+    const user = userEvent.setup()
+    render(<Conteo />)
+    const campo = screen.getByLabelText('Cantidad de billetes de $1.000')
+    await user.type(campo, '1234567')
+    expect(campo).toHaveValue('12345')
+  })
+
+  it('auditoría B-15: en 99.999 el «+» se desactiva', () => {
+    render(<Conteo inicial={{ 1000: 99999 }} />)
+    expect(screen.getByRole('button', { name: 'Agregar uno: billetes de $1.000' })).toBeDisabled()
+  })
+
   it('no baja de 0: "−" queda desactivado sin billetes', () => {
     render(<Conteo />)
     expect(screen.getByRole('button', { name: 'Quitar uno: billetes de $5.000' })).toBeDisabled()
