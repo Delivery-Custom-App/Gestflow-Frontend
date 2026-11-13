@@ -60,7 +60,7 @@ export default function ResumenDelDiaCajas({ cajasFisicas = [], version = 0, hoy
         <Cifra id="contado" etiqueta="Contado (cajas cerradas)" valor={dia.contado === null ? 'Sin cierres' : dinero(dia.contado)} />
         <Cifra id="diferencia" etiqueta="Diferencia (cajas cerradas)" valor={dia.diferencia === null ? 'Sin cierres' : textoDiferencia(dia.diferencia)} clase={claseDif(dia.diferencia)} />
         <Cifra id="medios" etiqueta="Ventas por medio"
-          valor={`Efectivo ${dinero(dia.ventas.efectivo)} · Tarjeta ${dinero(dia.ventas.tarjeta)} · Transf. ${dinero(dia.ventas.transferencia)}`} />
+          valor={`Efectivo ${dinero(dia.ventas.efectivo)} · Tarjeta ${dinero(dia.ventas.tarjeta)} · Transf. ${dinero(dia.ventas.transferencia)}${dia.ventas.otros > 0 ? ` · Otros ${dinero(dia.ventas.otros)}` : ''}`} />
       </div>
       <ul aria-label="Cajas de hoy" className="flex flex-col gap-1.5">
         {estado.items.map(({ apertura, resumen }) => {

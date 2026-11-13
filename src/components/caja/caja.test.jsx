@@ -442,6 +442,20 @@ describe('ResumenDelDiaCajas · el día con las aperturas', () => {
     expect(resumenesDeHoy).toHaveBeenCalledWith([{ id: 'cf-1' }, { id: 'cf-2' }], '2026-10-21')
   })
 
+  it('auditoría B-09: las ventas en «otros» medios aparecen en el resumen', async () => {
+    resumenesDeHoy.mockResolvedValue([
+      { apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES({ ventas_por_medio: { efectivo: '1000', tarjeta: '0', transferencia: '0', otros: '3000' } }) },
+    ])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
+    expect(await screen.findByTestId('dia-medios')).toHaveTextContent('Otros $3.000')
+  })
+
+  it('sin ventas en «otros» no agrega la cifra', async () => {
+    resumenesDeHoy.mockResolvedValue([{ apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES() }])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
+    expect(await screen.findByTestId('dia-medios')).not.toHaveTextContent('Otros')
+  })
+
   it('sin aperturas hoy lo dice', async () => {
     resumenesDeHoy.mockResolvedValue([])
     render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
