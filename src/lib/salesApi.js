@@ -698,15 +698,6 @@ export async function completeOrderCash(orderId, _cashReceived, createdAt, tipAm
   return completeOrder(orderId, 'cash', createdAt, { tip_amount: tipAmount })
 }
 
-/**
- * Completa orden cobrada por el checkout de MercadoPago.
- * V2 no tiene `/orders/checkout/complete`: se cierra con el PATCH de la orden,
- * que es lo que registra el ingreso en la caja y en el arqueo del día.
- */
-export async function completeOrderMercadoPago(orderId, createdAt) {
-  return completeOrder(orderId, 'mercadopago', createdAt)
-}
-
 /** Boleta de la orden (ítems con precios y total) para imprimir el comprobante. */
 export async function getBoleta(orderId, createdAt) {
   return apiRequest(orderResourcePath(orderId, createdAt, '/boleta'))
