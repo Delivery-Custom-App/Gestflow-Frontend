@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 // recharts se carga bajo demanda: este módulo solo se importa desde páginas con React.lazy.
 // oxlint-disable-next-line react-doctor/prefer-dynamic-import
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Cell, Pie, PieChart, Tooltip } from 'recharts'
 import { AlertTriangle, CheckCircle, DollarSign, Package, PackageMinus, PackagePlus, ShoppingCart, TrendingDown } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -130,16 +130,15 @@ export default function ResumenInventario({ localId, filas = [], loading, recarg
               <div className="flex items-center gap-4">
                 <div className="h-[160px] w-[160px] shrink-0" role="img"
                   aria-label={`Distribución del stock: ${distribucion.map((d) => `${d.label} ${d.cantidad}`).join(', ')}`}>
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
+                  {/* Auditoría E-08: tamaño fijo; ResponsiveContainer medía 0 al montar y avisaba en la consola. */}
+                  <PieChart width={160} height={160}>
                       <Pie data={distribucion} dataKey="cantidad" nameKey="label" innerRadius={48} outerRadius={74}
                         stroke="hsl(var(--card))" strokeWidth={2} isAnimationActive={false}>
                         {distribucion.map((d) => <Cell key={d.id} fill={d.color} />)}
                       </Pie>
                       <Tooltip formatter={(v, nombre) => [`${v} producto${v === 1 ? '' : 's'}`, nombre]}
                         contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, fontSize: 12 }} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  </PieChart>
                 </div>
                 <ul className="min-w-0 flex-1 space-y-2" aria-label="Leyenda de la distribución">
                   {DISTRIBUCION.map((d) => (
