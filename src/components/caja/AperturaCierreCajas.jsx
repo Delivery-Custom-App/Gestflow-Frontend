@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { fechaHora } from '../../lib/sesiones'
 import { formatCLPCurrency as formatMoney } from '../../lib/formatCLP'
 import { ultimoCierreDe } from '../../lib/cajaFisica'
+import { hoyEnChile } from '../../lib/fondoEmergencia'
 import AbrirCajaFisica from './AbrirCajaFisica'
 import CerrarCajaFisica from './CerrarCajaFisica'
 import MovimientoCajaFisica from './MovimientoCajaFisica'
@@ -70,7 +71,7 @@ function Dato({ etiqueta, children }) {
  * tarjetas; las cerradas, más chicas, con «Abrir caja» a mano.
  * `turnosPorCaja` (id de la caja → turnos abiertos) es opcional.
  */
-export default function AperturaCierreCajas({ cajasFisicas = [], localNombre = '', cierra = '', puedeGestionar = false, nombreDe = null, turnosPorCaja = null, onCambio }) {
+export default function AperturaCierreCajas({ cajasFisicas = [], localNombre = '', cierra = '', puedeGestionar = false, nombreDe = null, turnosPorCaja = null, onCambio, hoy = hoyEnChile() }) {
   const [accion, setAccion] = useState(null) // { tipo: 'abrir' | 'cerrar' | 'movimiento' | 'historial', caja }
   const [aviso, setAviso] = useState('')
   const [filtro, setFiltro] = useState('todas')
@@ -112,6 +113,8 @@ export default function AperturaCierreCajas({ cajasFisicas = [], localNombre = '
             const ultimo = ultimoCierreDe(c)
             const actual = c.apertura_actual
             const enTurno = turnosPorCaja?.get(String(c.id)) ?? null
+            // Auditoría B-12: una caja que quedó abierta de un día anterior se avisa.
+            const deOtroDia = Boolean(c.abierta && actual?.abierta_at && hoyEnChile(new Date(actual.abierta_at)) < hoy)
             const estado = (
               <Badge variant={c.abierta ? 'success' : 'destructive'} data-estado={c.abierta ? 'abierta' : 'cerrada'}>{c.abierta ? 'Abierta' : 'Cerrada'}</Badge>
             )
@@ -128,6 +131,11 @@ export default function AperturaCierreCajas({ cajasFisicas = [], localNombre = '
                     <Dato etiqueta="Fondo">{actual?.monto_apertura !== null && actual?.monto_apertura !== undefined ? formatMoney(Number(actual.monto_apertura)) : '—'}</Dato>
                     {enTurno !== null && <Dato etiqueta="En turno">{enTurno === 0 ? 'Nadie' : `${enTurno} persona${enTurno !== 1 ? 's' : ''}`}</Dato>}
                   </dl>
+                  {deOtroDia && (
+                    <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                      Abierta desde un día anterior: ciérrala antes de seguir vendiendo.
+                    </p>
+                  )}
                   {puedeGestionar && (
                     <div className="mt-auto flex items-center gap-2">
                       <Button className="flex-1" onClick={empezar('cerrar', c)} aria-label={`Cerrar ${nombre}`}>

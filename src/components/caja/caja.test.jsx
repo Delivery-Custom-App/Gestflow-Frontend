@@ -203,6 +203,19 @@ describe('AperturaCierreCajas', () => {
     { id: 'cf-3', name: 'Archivada', is_active: false, abierta: false },
   ]
 
+  it('auditoría B-12: una caja abierta desde un día anterior avisa que hay que cerrarla', () => {
+    render(<AperturaCierreCajas cajasFisicas={CAJAS} puedeGestionar hoy="2026-10-22" />)
+    const [abierta] = within(screen.getByRole('list', { name: 'Cajas del local' })).getAllByRole('listitem')
+    expect(within(abierta).getByRole('alert')).toHaveTextContent('Abierta desde un día anterior: ciérrala antes de seguir vendiendo.')
+  })
+
+  it('auditoría B-12: abierta hoy (hora de Chile) no avisa nada', () => {
+    // 2026-10-22T02:00Z es todavía el 21 en Santiago.
+    const cajas = [{ ...CAJAS[0], apertura_actual: { ...CAJAS[0].apertura_actual, abierta_at: '2026-10-22T02:00:00Z' } }]
+    render(<AperturaCierreCajas cajasFisicas={cajas} puedeGestionar hoy="2026-10-21" />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('muestra el estado de cada caja activa y lo que se puede hacer', async () => {
     const user = userEvent.setup()
     render(<AperturaCierreCajas cajasFisicas={CAJAS} puedeGestionar />)
