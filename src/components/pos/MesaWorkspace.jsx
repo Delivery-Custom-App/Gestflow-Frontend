@@ -4,7 +4,8 @@ import { useMenuPOS } from '../../hooks/useMenuPOS'
 import { useMesaDetail } from '../../hooks/useMesaDetail'
 import { desgloseIva, totalDeOrden, useOrderTotals } from '../../hooks/useOrderTotals'
 import { useOrderManagement } from '../../hooks/useOrderManagement'
-import { addOrderItem, createOrder, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
+import { addOrderItem, createOrder, getBoleta, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
+import { boletaHtml, imprimirEnNavegador } from '../../lib/ticketPrint'
 import { obtenerClaveIdempotencia, traducirErrorIdempotencia } from '../../lib/idempotency'
 import { liberarGrupoAlCobrar } from '../../lib/liberarGrupo'
 import { getSplitPaymentSummary } from '../../lib/apiClient'
@@ -39,6 +40,19 @@ const EMPTY_CUSTOMIZATION = { embutido: null, agregados: [] }
 const BOTON_ACCION = 'h-12 min-w-[140px] flex-1 rounded-xl text-base [&_svg]:size-5'
 
 const formatItemName = (item) => item.item_name || item.product_name || '—'
+
+/**
+ * Auditoría B-06: la boleta de un pedido cobrado sale del backend (nombre y RUT del negocio,
+ * dirección del local, propina y medio de pago), igual que en «Boleta» del pedido. Si el
+ * backend no responde, se imprime la plantilla local para no dejar a la mesa sin papel.
+ */
+async function imprimirBoletaDelPedido(pedido, respaldo) {
+  try {
+    imprimirEnNavegador(boletaHtml(await getBoleta(pedido.id, pedido.created_at)))
+  } catch {
+    openPrintWindow(respaldo)
+  }
+}
 
 export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, puedeCobrar = true, puedeLiberarMesa = false, onBack, onTableUpdated, onGrupoActualizado }) {
   const { detail, loading, error: mesaError, refresh, updateAfterItemRemoval } = useMesaDetail(mesa.id)
@@ -279,7 +293,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
     setCobrarLoading(true)
     if (variosPedidos) {
       // Quedan otros pedidos: se imprime la boleta de este y la mesa sigue ocupada.
-      openPrintWindow({ mesa, firstOrder, allItems: firstOrder.items || [], ...desgloseIva(totalACobrar), tipAmount, totalWithTip: totalACobrar + Number(tipAmount || 0) })
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems: firstOrder.items || [], ...desgloseIva(totalACobrar), tipAmount, totalWithTip: totalACobrar + Number(tipAmount || 0) })
       const faltan = pedidosActivos - 1
       setAvisoCobro(`Pedido cobrado. Falta${faltan !== 1 ? 'n' : ''} ${faltan} pedido${faltan !== 1 ? 's' : ''} de esta mesa por $${formatCLP(total - totalACobrar)}: pulsa «Cobrar» de nuevo.`)
       setCobrarLoading(false)
@@ -292,7 +306,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
       // Mesas juntadas: las demás del grupo que quedaron ocupadas sin pedido se sueltan y el grupo se separa (también si cobra
       // un mesero). No lanza: el cobro ya está hecho y lo que pase con el grupo se le informa a quien cobró.
       const grupo = await liberarGrupoAlCobrar({ localId, mesaCobrada: mesa })
-      openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
       onTableUpdated?.()
       if (grupo) onGrupoActualizado?.({ ...grupo, mesaCobrada: mesa.name })
       onBack()

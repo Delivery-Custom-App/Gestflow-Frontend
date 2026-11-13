@@ -5,15 +5,18 @@ import MesaWorkspace from './MesaWorkspace'
 import { useMesaDetail } from '../../hooks/useMesaDetail'
 import { useMenuPOS } from '../../hooks/useMenuPOS'
 import { useOrderManagement } from '../../hooks/useOrderManagement'
-import { createOrder, addOrderItem, updateOrderItem, removeOrderItem, liberarMesa, listMesasConTotales, setMesaLibre } from '../../lib/salesApi'
+import { getBoleta, createOrder, addOrderItem, updateOrderItem, removeOrderItem, liberarMesa, listMesasConTotales, setMesaLibre } from '../../lib/salesApi'
 import { deshacerGrupoDeMesas, obtenerGrupoDeMesas } from '../../lib/mesaGroupsApi'
 import { getPointOrderStatus } from '../../lib/cobroTarjeta'
+import { imprimirEnNavegador } from '../../lib/ticketPrint'
+import { openPrintWindow } from './order-panel/orderPrint'
 
 vi.mock('../../hooks/useMesaDetail', () => ({ useMesaDetail: vi.fn() }))
 vi.mock('../../hooks/useMenuPOS', () => ({ useMenuPOS: vi.fn() }))
 vi.mock('../../hooks/useOrderManagement', () => ({ useOrderManagement: vi.fn() }))
 vi.mock('../../lib/salesApi', () => ({
   createOrder: vi.fn(),
+  getBoleta: vi.fn(),
   addOrderItem: vi.fn(),
   setMesaLibre: vi.fn(),
   liberarMesa: vi.fn(),
@@ -24,6 +27,7 @@ vi.mock('../../lib/salesApi', () => ({
 vi.mock('../../lib/mesaGroupsApi', () => ({ obtenerGrupoDeMesas: vi.fn(), deshacerGrupoDeMesas: vi.fn() }))
 // El cobro manda la boleta a imprimir: acá no hay impresora.
 vi.mock('./order-panel/orderPrint', async (importOriginal) => ({ ...(await importOriginal()), openPrintWindow: vi.fn() }))
+vi.mock('../../lib/ticketPrint', async (importOriginal) => ({ ...(await importOriginal()), imprimirEnNavegador: vi.fn() }))
 vi.mock('../../lib/apiClient', () => ({
   getSplitPaymentSummary: vi.fn().mockResolvedValue({ splits: [], is_fully_paid: false }),
 }))
@@ -129,6 +133,33 @@ describe('MesaWorkspace', () => {
       expect(screen.getByTestId('estado-pedido')).toHaveTextContent(etiqueta)
       expect(screen.queryByText('Order ID')).not.toBeInTheDocument()
     })
+
+  it('auditoría B-06: al cobrar, la boleta sale del backend con los datos del negocio', async () => {
+    const user = userEvent.setup()
+    setup({ activeOrders: [{ id: 'order-1', created_at: '2026-11-13T12:00:00Z', items: [] }] })
+    setMesaLibre.mockResolvedValue({})
+    getBoleta.mockResolvedValue({ order_id: 'order-1', business_name: 'Pizzería Don Tito', business_rut: '76111111-6', items: [], total: 0 })
+    render(<MesaWorkspace mesa={{ ...mesa, state: 'ocupada' }} localId="local1" cajaId="caja1" onBack={vi.fn()} onTableUpdated={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /cobrar/i }))
+    await user.click(screen.getByRole('button', { name: 'Simular pago aprobado' }))
+    await waitFor(() => expect(imprimirEnNavegador).toHaveBeenCalledOnce())
+    expect(getBoleta).toHaveBeenCalledWith('order-1', '2026-11-13T12:00:00Z')
+    expect(imprimirEnNavegador.mock.calls[0][0]).toContain('Pizzería Don Tito')
+    expect(imprimirEnNavegador.mock.calls[0][0]).toContain('RUT 76111111-6')
+    expect(openPrintWindow).not.toHaveBeenCalled()
+  })
+
+  it('auditoría B-06: si el backend no entrega la boleta, imprime la plantilla local', async () => {
+    const user = userEvent.setup()
+    setup({ activeOrders: [{ id: 'order-1', created_at: '2026-11-13T12:00:00Z', items: [] }] })
+    setMesaLibre.mockResolvedValue({})
+    getBoleta.mockRejectedValue(new Error('sin red'))
+    render(<MesaWorkspace mesa={{ ...mesa, state: 'ocupada' }} localId="local1" cajaId="caja1" onBack={vi.fn()} onTableUpdated={vi.fn()} />)
+    await user.click(screen.getByRole('button', { name: /cobrar/i }))
+    await user.click(screen.getByRole('button', { name: 'Simular pago aprobado' }))
+    await waitFor(() => expect(openPrintWindow).toHaveBeenCalledOnce())
+    expect(imprimirEnNavegador).not.toHaveBeenCalled()
+  })
 
   it('Cobrar deshabilitado cuando la mesa no tiene orden activa', () => {
     setup({ activeOrders: [] })
