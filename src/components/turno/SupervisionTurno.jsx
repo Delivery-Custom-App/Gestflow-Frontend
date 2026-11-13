@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { listCajas } from '../../lib/salesApi'
+import { closeCaja, listCajas } from '../../lib/salesApi'
 import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
 import { hoyEnChile } from '../../lib/fondoEmergencia'
 import { turnoTerminado } from '../../lib/turnos'
@@ -60,6 +60,24 @@ export default function SupervisionTurno({ turno, usuarios = [], onHecho }) {
 
   const tieneMaquina = Boolean(turno.pos_machine_id && !turno.pos_machine_released_at)
   const terminado = turnoTerminado(turno)
+  // B-04: un turno de antes de «la caja física manda» no cuelga de ninguna apertura, así que no se
+  // cierra con la caja: se cierra solo, aquí.
+  const sinApertura = !turno.apertura_id && String(turno.status) === 'open'
+
+  const cerrarSinApertura = async () => {
+    if (!window.confirm('¿Cerrar este turno? Ya no se podrá volver a abrir.')) return
+    setOcupado(true)
+    setError('')
+    try {
+      await closeCaja(turno.id)
+      setAviso('Se cerró el turno.')
+      onHecho?.()
+    } catch (err) {
+      setError(mensajeSupervision(err))
+    } finally {
+      setOcupado(false)
+    }
+  }
 
   return (
     <section aria-label="Supervisión del turno" className="flex flex-col gap-3 rounded-lg border border-[hsl(var(--border))] p-3">
@@ -72,9 +90,14 @@ export default function SupervisionTurno({ turno, usuarios = [], onHecho }) {
         <div className="flex flex-wrap gap-2">
           {tieneMaquina && <Button size="sm" variant="outline" onClick={() => empezar('liberar')}>Liberar máquina</Button>}
           {!terminado && <Button size="sm" variant="outline" onClick={() => empezar('terminar')}>Terminar este turno</Button>}
-          {terminado && <p className="text-xs text-[hsl(var(--muted-foreground))]">Este turno ya terminó: queda contarlo y cerrarlo.</p>}
+          {terminado && !sinApertura && <p className="text-xs text-[hsl(var(--muted-foreground))]">Este turno ya terminó: queda contarlo y cerrarlo.</p>}
+          {sinApertura && <Button size="sm" variant="outline" onClick={cerrarSinApertura} disabled={ocupado}>Cerrar turno</Button>}
         </div>
       )}
+      {!accion && sinApertura && (
+        <p className="text-xs text-[hsl(var(--muted-foreground))]">Este turno es de antes de la caja física: no se cierra con la caja, ciérralo aquí.</p>
+      )}
+      {!accion && error && <p role="alert" className="text-xs text-red-600">{error}</p>}
       {accion === 'liberar' && (
         <form onSubmit={liberar} aria-label="Liberar máquina" className="flex flex-col gap-3">
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
