@@ -8,6 +8,8 @@ RUN npm ci
 
 COPY . .
 
+# Dentro del contenedor el servidor de desarrollo tiene que escuchar en todas las interfaces.
+ENV VITE_DEV_HOST=0.0.0.0
 EXPOSE 5173
 
 CMD ["npm", "run", "dev"]

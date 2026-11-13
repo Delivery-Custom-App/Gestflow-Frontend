@@ -57,7 +57,9 @@ export default defineConfig({
     minify: 'terser',
   },
   server: {
-    host: '0.0.0.0',
+    // Solo este equipo por defecto (auditoría S-12). Para probar desde una tablet de la red,
+    // o dentro de Docker: VITE_DEV_HOST=0.0.0.0 npm run dev
+    host: process.env.VITE_DEV_HOST || 'localhost',
     port: 5173,
     strictPort: true,
     watch: {
