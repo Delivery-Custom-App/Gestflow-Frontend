@@ -17,6 +17,7 @@ import { isV2FeatureEnabled } from '../../lib/v2Features'
 import IniciarMiTurno from '../caja/IniciarMiTurno'
 import MiTurnoDeVenta from '../caja/MiTurnoDeVenta'
 import { sePrepara } from '../../lib/tipoProducto'
+import { claveCarrito, useCarritoGuardado } from '../../hooks/useCarritoGuardado'
 
 /**
  * Venta directa "al paso": listado plano de los productos del local. Crea la
@@ -106,6 +107,8 @@ export default function VentaDirectaView() {
   const [showMPConfig, setShowMPConfig] = useState(false)
   const [pendientes, setPendientes] = useState([])
   const idempotencyKeyRef = useRef(null)
+  // C-07: recargar la pestaña no vacía el carrito.
+  useCarritoGuardado(claveCarrito(localId, cajaId), selectedQtys, setSelectedQtys)
 
   // #159: los pedidos del turno que quedaron sin cobrar (traban el «Terminar turno»).
   const cargarPendientes = useCallback(() => {
