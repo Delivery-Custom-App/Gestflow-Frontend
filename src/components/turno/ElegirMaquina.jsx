@@ -28,11 +28,15 @@ const ETIQUETA = {
  * `onSinMaquina`: si se pasa, permite seguir sin máquina (solo cobros sin tarjeta).
  * `motivoNoElegible(maquina)`: si devuelve un texto, la máquina se muestra pero
  * no se puede elegir (por ejemplo, su caja física no está abierta; #133).
+ * `onSinMaquinasEnElLocal`: si el local no tiene ninguna máquina registrada, ofrece
+ * seguir solo con efectivo (auditoría B-01: el backend ya no exige máquina en ese caso).
  */
 export default function ElegirMaquina({
   localId, maquinaActualId = null, onConfirmar, onSinMaquina = null,
   textoConfirmar = 'Usar esta máquina', textoSinMaquina = 'Seguir sin máquina', motivoNoElegible = null,
+  onSinMaquinasEnElLocal = null,
 }) {
+  const [abriendoSinMaquina, setAbriendoSinMaquina] = useState(false)
   const [maquinas, setMaquinas] = useState(null) // null = cargando
   const [falloCarga, setFalloCarga] = useState(false)
   const [elegida, setElegida] = useState('')
@@ -119,7 +123,9 @@ export default function ElegirMaquina({
 
       {maquinas.length === 0 ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300">
-          Tu local no tiene máquinas de cobro registradas. Pídele al encargado que registre una.
+          {onSinMaquinasEnElLocal
+            ? 'Tu local no tiene máquinas de cobro registradas: tu turno quedará solo para cobros en efectivo.'
+            : 'Tu local no tiene máquinas de cobro registradas. Pídele al encargado que registre una.'}
         </p>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Máquinas de cobro">
@@ -166,6 +172,23 @@ export default function ElegirMaquina({
 
       <div className="flex items-center justify-between gap-2 pt-1">
         {sinMaquina || <span />}
+        {maquinas.length === 0 && onSinMaquinasEnElLocal && (
+          <Button
+            disabled={abriendoSinMaquina}
+            onClick={async () => {
+              setAbriendoSinMaquina(true)
+              setError('')
+              try {
+                await onSinMaquinasEnElLocal()
+              } catch (e) {
+                setError(e?.message || 'No se pudo iniciar el turno')
+                setAbriendoSinMaquina(false)
+              }
+            }}
+          >
+            {abriendoSinMaquina ? 'Iniciando…' : 'Iniciar turno sin tarjeta'}
+          </Button>
+        )}
         {elegibles.length > 0 && (
           <Button onClick={confirmar} disabled={tomando || !seleccion}>
             {tomando ? 'Tomando…' : requiereCompartir(seleccion) ? 'Compartir esta máquina' : textoConfirmar}

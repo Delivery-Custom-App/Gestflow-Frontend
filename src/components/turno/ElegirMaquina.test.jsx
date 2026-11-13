@@ -147,3 +147,38 @@ describe('ElegirMaquina · máquina bloqueada por su caja (#142)', () => {
     expect(screen.queryByRole('radio', { name: 'Point barra · Libre' })).not.toBeInTheDocument()
   })
 })
+
+describe('ElegirMaquina · local sin máquinas (auditoría B-01)', () => {
+  it('sin la opción, solo pide al encargado que registre una', async () => {
+    listarMaquinasDelLocal.mockResolvedValue([])
+    montar()
+    expect(await screen.findByText(/Pídele al encargado que registre una/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Iniciar turno sin tarjeta' })).not.toBeInTheDocument()
+  })
+
+  it('con la opción, deja iniciar el turno solo para efectivo', async () => {
+    listarMaquinasDelLocal.mockResolvedValue([])
+    const onSinMaquinasEnElLocal = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    montar({ onSinMaquinasEnElLocal })
+    expect(await screen.findByText(/quedará solo para cobros en efectivo/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Iniciar turno sin tarjeta' }))
+    expect(onSinMaquinasEnElLocal).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el backend lo rechaza, muestra el motivo y deja reintentar', async () => {
+    listarMaquinasDelLocal.mockResolvedValue([])
+    const onSinMaquinasEnElLocal = vi.fn().mockRejectedValue(new Error('En un restaurante debes elegir una máquina POS para iniciar el turno'))
+    const user = userEvent.setup()
+    montar({ onSinMaquinasEnElLocal })
+    await user.click(await screen.findByRole('button', { name: 'Iniciar turno sin tarjeta' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('debes elegir una máquina POS')
+    expect(screen.getByRole('button', { name: 'Iniciar turno sin tarjeta' })).toBeEnabled()
+  })
+
+  it('si hay máquinas, no ofrece seguir sin tarjeta', async () => {
+    montar({ onSinMaquinasEnElLocal: vi.fn() })
+    await screen.findByRole('radio', { name: 'Point barra · Libre' })
+    expect(screen.queryByRole('button', { name: 'Iniciar turno sin tarjeta' })).not.toBeInTheDocument()
+  })
+})
