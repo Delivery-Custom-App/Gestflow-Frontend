@@ -146,7 +146,7 @@ describe('authClient — el error se lee aunque `detail` sea una lista (#166)', 
 
     const err = await loginWithPassword({ email: 'juan@gmail', password: 'x' }).catch((e) => e)
 
-    expect(err.message).toBe('email: value is not a valid email address: The part after the @-sign is not valid. It should have a period.')
+    expect(err.message).toBe('El correo no tiene un formato válido (ejemplo: nombre@dominio.cl).')
     expect(err.message).not.toContain('[object Object]')
     expect(store.has('gestflow-auth-token')).toBe(false)
   })

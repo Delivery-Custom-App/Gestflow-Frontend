@@ -37,6 +37,34 @@ function buildUrl(path) {
  * @param {unknown} detail
  * @returns {string}
  */
+// Auditoría C-04: los errores de validación de FastAPI (422) llegan en inglés y con la ruta del
+// campo («path › local_id: Input should be…»). Se dicen en castellano y por campo.
+const NOMBRES_DE_CAMPO = {
+  email: 'el correo', password: 'la contraseña', new_password: 'la contraseña nueva',
+  current_password: 'la contraseña actual', owner_password: 'la contraseña', owner_email: 'el correo',
+  name: 'el nombre', nombre: 'el nombre', phone: 'el teléfono', price: 'el precio', cost: 'el costo',
+  quantity: 'la cantidad', cantidad: 'la cantidad', business_rut: 'el RUT', business_name: 'el nombre del negocio',
+  local_id: 'el local', capacity: 'la capacidad', monto: 'el monto', note: 'la nota',
+}
+
+function nombreDeCampo(loc) {
+  const campo = [...loc].reverse().find((x) => typeof x === 'string' && !['body', 'query', 'path'].includes(x))
+  if (!campo) return 'los datos'
+  return NOMBRES_DE_CAMPO[campo] || `el campo «${campo.replace(/_/g, ' ')}»`
+}
+
+function errorDeValidacion(item) {
+  const loc = Array.isArray(item.loc) ? item.loc : []
+  const msg = String(item.msg || '')
+  // Los validadores propios del backend ya hablan en castellano: «Value error, La contraseña…».
+  if (/^Value error, /.test(msg)) return msg.replace(/^Value error, /, '')
+  if (loc[0] === 'path' || loc[0] === 'query') return 'El enlace o los filtros no son válidos.'
+  const campo = nombreDeCampo(loc)
+  if (item.type === 'missing') return `Falta completar ${campo}.`
+  if (/email/i.test(msg) || loc.includes('email')) return 'El correo no tiene un formato válido (ejemplo: nombre@dominio.cl).'
+  return `Revisa ${campo}.`
+}
+
 export function formatApiErrorDetail(detail) {
   if (detail == null) return ''
   if (typeof detail === 'string') return detail
@@ -44,6 +72,7 @@ export function formatApiErrorDetail(detail) {
     return detail
       .map((item) => {
         if (typeof item === 'string') return item
+        if (item && typeof item === 'object' && item.type) return errorDeValidacion(item)
         if (item && typeof item === 'object') {
           const loc = Array.isArray(item.loc) ? item.loc.filter((x) => x !== 'body').join(' › ') : ''
           const msg = item.msg || item.message || ''
@@ -56,7 +85,7 @@ export function formatApiErrorDetail(detail) {
           return String(item)
         }
       })
-      .filter(Boolean)
+      .filter((linea, i, todas) => linea && todas.indexOf(linea) === i)
       .join('\n')
   }
   if (typeof detail === 'object') {
@@ -81,8 +110,13 @@ const MENSAJES_TECNICOS = [
   [/idempotency-key ya se us/i, 'Esta operación ya se había enviado con otros datos. Vuelve a intentarlo: se enviará como una nueva.'],
 ]
 
+export const MENSAJE_SERVIDOR_NO_DISPONIBLE = 'El servidor no está disponible. Intenta en unos segundos.'
+
 export function mensajeParaPersona(status, detail, statusText = '') {
   const texto = String(detail || '').replace(/^\d{3}:\s*/, '').trim()
+  // C-04: un 502/503/504 del proxy trae una página HTML, no un mensaje: no se muestra el HTML.
+  if ([502, 503, 504].includes(Number(status)) && (!texto || /^<|<html/i.test(texto))) return MENSAJE_SERVIDOR_NO_DISPONIBLE
+  if (/^<!doctype|^<html|<\/html>/i.test(texto)) return `No se pudo completar la operación (error ${status}).`
   if (!texto) return `No se pudo completar la operación (error ${status}${statusText ? ` ${statusText}` : ''}).`
   const tecnico = MENSAJES_TECNICOS.find(([patron]) => patron.test(texto))
   return tecnico ? tecnico[1] : texto

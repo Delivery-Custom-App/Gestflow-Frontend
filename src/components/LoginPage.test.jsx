@@ -23,7 +23,8 @@ const CORREO_INVALIDO = {
     input: 'juan@gmail',
   }],
 }
-const MENSAJE_CORREO_INVALIDO = 'email: value is not a valid email address: The part after the @-sign is not valid. It should have a period.'
+// Auditoría C-04: el 422 de FastAPI se dice en castellano.
+const MENSAJE_CORREO_INVALIDO = 'El correo no tiene un formato válido (ejemplo: nombre@dominio.cl).'
 
 describe('LoginPage · errores del backend', () => {
   beforeEach(() => {

@@ -28,7 +28,9 @@ function AppContent() {
 
 function AppToaster() {
   const { darkMode } = useTheme()
-  return <Toaster theme={darkMode ? 'dark' : 'light'} position="top-right" richColors closeButton />
+  // C-04: la etiqueta del botón de cierre en castellano (por defecto, «Close toast»).
+  return <Toaster theme={darkMode ? 'dark' : 'light'} position="top-right" richColors closeButton
+    toastOptions={{ closeButtonAriaLabel: 'Cerrar aviso' }} />
 }
 
 function App() {
