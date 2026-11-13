@@ -112,3 +112,47 @@ describe('CreateLocalDrawer — ubicación del local', () => {
     expect(onSuccess).toHaveBeenCalled()
   })
 })
+
+describe('CreateLocalDrawer — auditoría S-09: sin autocompletar contra Nominatim', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    apiRequest.mockResolvedValue({ id: 'loc-nuevo' })
+    getAuthContext.mockResolvedValue({ token: 't', businessId: 'biz-1' })
+  })
+
+  it('escribir la dirección no consulta Nominatim', async () => {
+    responderNominatim([RESULTADO_NOMINATIM])
+    const user = userEvent.setup()
+    render(<CreateLocalDrawer isOpen onClose={vi.fn()} onSuccess={vi.fn()} />)
+    await user.type(screen.getByPlaceholderText(/5 Norte 147/i), '5 Norte 147, Viña del Mar')
+    await new Promise((r) => setTimeout(r, 600))
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('«Buscar dirección» consulta una vez, sin User-Agent, y la opción elegida se guarda', async () => {
+    responderNominatim([{ ...RESULTADO_NOMINATIM, place_id: 1 }])
+    const user = userEvent.setup()
+    render(<CreateLocalDrawer isOpen onClose={vi.fn()} onSuccess={vi.fn()} />)
+    await user.type(screen.getByPlaceholderText('Ej: Local Centro'), 'Local Centro')
+    await user.type(screen.getByPlaceholderText(/5 Norte 147/i), '5 Norte 147, Viña del Mar')
+    await user.click(screen.getByRole('button', { name: 'Buscar dirección' }))
+    await user.click(await screen.findByRole('button', { name: /147, 5 Norte, Viña del Mar/ }))
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][1]).toBeUndefined()
+    expect(screen.getByText(/Ubicación encontrada/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Crear local' }))
+    await waitFor(() => expect(apiRequest).toHaveBeenCalled())
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(apiRequest.mock.calls[0][1].body).toMatchObject({ latitude: -33.017306, longitude: -71.5576 })
+  })
+
+  it('si la búsqueda no encuentra nada, avisa que el local no aparecerá en el mapa', async () => {
+    responderNominatim([])
+    const user = userEvent.setup()
+    render(<CreateLocalDrawer isOpen onClose={vi.fn()} onSuccess={vi.fn()} />)
+    await user.type(screen.getByPlaceholderText(/5 Norte 147/i), 'Calle inexistente 1')
+    await user.click(screen.getByRole('button', { name: 'Buscar dirección' }))
+    expect(await screen.findByText(/No se encontró la ubicación/)).toBeInTheDocument()
+  })
+})

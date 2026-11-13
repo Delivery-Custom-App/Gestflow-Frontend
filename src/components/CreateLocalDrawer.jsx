@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TELEFONO_MAX, normalizarTelefono, validarTelefono } from '../lib/localsApi'
 import { invalidarLocales } from '../lib/cacheLocales'
-import { geocodeAddress, normalizeChileanAddress, ubicacionDesdeNominatim } from '../lib/geocoding'
+import { buscarDirecciones, geocodeAddress, ubicacionDesdeNominatim } from '../lib/geocoding'
 
 function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
   const [formData, setFormData]       = useState({ name: '', address: '', phone: '', sales_model: 'RESTAURANT' })
@@ -20,44 +20,39 @@ function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
   const [showSuggestions, setShowSuggestions]   = useState(false)
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
   const selectedCoordsRef = useRef(null) // solo se lee al enviar; no se muestra
-  const debounceTimer = useRef(null)
 
   const handleChange = (e) => {
     const { name, value } = e.target
     setFormData((prev) => ({ ...prev, [name]: value }))
   }
 
+  // Auditoría S-09: nada de búsquedas mientras se escribe (Nominatim no lo permite). Se busca
+  // una vez con «Buscar dirección»; si no, al guardar.
   const handleAddressChange = (e) => {
     const value = e.target.value
     setFormData((prev) => ({ ...prev, address: value }))
     selectedCoordsRef.current = null
     setGeocodeOk(null)
+    setSuggestions([])
+    setShowSuggestions(false)
+  }
 
-    clearTimeout(debounceTimer.current)
-    if (value.length < 4) {
+  const buscarDireccion = async () => {
+    const direccion = formData.address.trim()
+    if (direccion.length < 4 || loadingSuggestions) return
+    setLoadingSuggestions(true)
+    try {
+      const data = await buscarDirecciones(direccion)
+      setSuggestions(data)
+      setShowSuggestions(data.length > 0)
+      if (data.length === 0) setGeocodeOk(false)
+    } catch {
       setSuggestions([])
       setShowSuggestions(false)
+      setGeocodeOk(false)
+    } finally {
       setLoadingSuggestions(false)
-      return
     }
-
-    setLoadingSuggestions(true)
-    debounceTimer.current = setTimeout(async () => {
-      try {
-        const normalized = normalizeChileanAddress(value)
-        const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(normalized + ', Chile')}&format=json&limit=6&countrycodes=cl&addressdetails=1`
-        const res = await fetch(url, { headers: { 'User-Agent': 'Gestflow/1.0' } })
-        if (!res.ok) throw new Error(`Nominatim respondió ${res.status}`)
-        const data = await res.json()
-        setSuggestions(data)
-        setShowSuggestions(data.length > 0)
-      } catch {
-        setSuggestions([])
-        setShowSuggestions(false)
-      } finally {
-        setLoadingSuggestions(false)
-      }
-    }, 450)
   }
 
   const handleSelectSuggestion = (suggestion) => {
@@ -208,7 +203,7 @@ function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
             />
           </div>
 
-          {/* Address with autocomplete dropdown */}
+          {/* Dirección: se busca al pulsar «Buscar dirección» (auditoría S-09) */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="address">
               Dirección <span className="text-red-500">*</span>
@@ -224,7 +219,6 @@ function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
                 placeholder="Ej: 5 Norte 147, Viña del Mar"
                 value={formData.address}
                 onChange={handleAddressChange}
-                onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
                 disabled={isBusy}
                 className="pr-8"
                 autoComplete="off"
@@ -258,8 +252,13 @@ function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
               <p className="text-xs text-amber-600">No se encontró la ubicación. El local se creará igualmente pero no aparecerá en el mapa.</p>
             )}
             {geocodeOk === null && (
-              <p className="text-xs text-[hsl(var(--muted-foreground))]">Escribe la dirección para ver sugerencias.</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))]">Escribe la dirección y pulsa «Buscar dirección» para elegirla en el mapa.</p>
             )}
+            <Button type="button" variant="outline" size="sm" className="self-start"
+              onClick={buscarDireccion} disabled={isBusy || loadingSuggestions || formData.address.trim().length < 4}>
+              {loadingSuggestions ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
+              Buscar dirección
+            </Button>
           </div>
 
           <div className="flex flex-col gap-1.5">

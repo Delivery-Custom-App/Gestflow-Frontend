@@ -1,4 +1,12 @@
-/** Búsqueda de direcciones en Chile con Nominatim (OpenStreetMap). */
+/**
+ * Búsqueda de direcciones en Chile con Nominatim (OpenStreetMap).
+ *
+ * Las reglas de uso de Nominatim prohíben el autocompletado mientras se escribe (auditoría
+ * S-09): aquí solo se busca cuando la persona lo pide o al guardar. El navegador no deja
+ * cambiar el User-Agent; Nominatim identifica la app por el Referer, que se manda solo.
+ */
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
+const urlBusqueda = (q, limite) => `${NOMINATIM}?q=${encodeURIComponent(q)}&format=json&limit=${limite}&countrycodes=cl&addressdetails=1`
 
 // Expands Chilean street abbreviations and removes postal codes so Nominatim understands them
 export function normalizeChileanAddress(address) {
@@ -39,12 +47,19 @@ export async function geocodeAddress(address) {
   const queries = [`${normalized}, Chile`, `${address}, Chile`, address]
   for (const q of queries) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&countrycodes=cl&addressdetails=1`
-      const res = await fetch(url, { headers: { 'User-Agent': 'Gestflow/1.0' } })
+      const res = await fetch(urlBusqueda(q, 1))
       if (!res.ok) continue
       const data = await res.json()
       if (data.length > 0) return ubicacionDesdeNominatim(data[0])
     } catch { /* continue */ }
   }
   return null
+}
+
+/** Una sola búsqueda con varias opciones para elegir (botón «Buscar dirección»). Lanza si Nominatim falla. */
+export async function buscarDirecciones(address, limite = 5) {
+  const res = await fetch(urlBusqueda(`${normalizeChileanAddress(address)}, Chile`, limite))
+  if (!res.ok) throw new Error(`Nominatim respondió ${res.status}`)
+  const data = await res.json()
+  return Array.isArray(data) ? data : []
 }
