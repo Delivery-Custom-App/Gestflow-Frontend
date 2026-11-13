@@ -37,3 +37,16 @@ describe('nginx · cabeceras de seguridad', () => {
     expect(leer('Dockerfile')).toContain(`COPY nginx/security-headers.conf ${SNIPPET}`)
   })
 })
+
+describe('nginx · tamaño de subida y compresión', () => {
+  const conf = leer('nginx.conf')
+
+  it('auditoría A-04: /api/ acepta cuerpos de hasta 6 MB (planillas de 5 MB)', () => {
+    expect(bloques(conf)['/api/']).toMatch(/client_max_body_size 6m;/)
+  })
+
+  it('auditoría E-05: comprime JS, CSS y JSON', () => {
+    expect(conf).toMatch(/^\s*gzip on;/m)
+    expect(conf).toMatch(/gzip_types[^;]*text\/css[^;]*application\/javascript[^;]*application\/json/)
+  })
+})
