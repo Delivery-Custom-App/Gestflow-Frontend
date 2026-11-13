@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useCurrentBusiness } from '../hooks/useCurrentBusiness'
 import { changeMyPassword } from '../lib/apiClient'
+import { problemaDeClave } from '../lib/reglaClave'
 import { guardarMiNombre, tieneNombre, validarNombre } from '../lib/perfil'
 import { formatRoleLabel } from '../auth/roleLabel'
 import InicialesPerfil from './InicialesPerfil'
@@ -89,8 +90,9 @@ function ChangePasswordForm() {
     setError('')
     setSuccess('')
 
-    if (newPassword.length < 8) {
-      setError('La nueva contraseña debe tener al menos 8 caracteres')
+    const problema = problemaDeClave(newPassword, currentPassword)
+    if (problema) {
+      setError(problema)
       return
     }
     if (newPassword !== confirmPassword) {
