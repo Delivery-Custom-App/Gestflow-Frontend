@@ -78,3 +78,14 @@ describe('MercadoPagoModal · auditoría B-15: propina', () => {
     expect(screen.getByRole('button', { name: /Efectivo/ })).toBeEnabled()
   })
 })
+
+describe('MercadoPagoModal · auditoría B-02: a dónde va la propina', () => {
+  it('con propina explica que en efectivo queda en la caja', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    render(<MercadoPagoModal open orderId="o-1" total={4500} description="Venta" onSuccess={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByText(/la propina queda en la caja/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '10%' }))
+    expect(screen.getByText(/En efectivo, la propina queda en la caja y se suma al cierre/)).toBeInTheDocument()
+  })
+})

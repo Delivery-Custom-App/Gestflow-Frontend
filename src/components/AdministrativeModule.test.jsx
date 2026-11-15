@@ -272,6 +272,23 @@ describe('AdministrativeModule', () => {
     expect(within(resumen).getByText('2 · 1 abierto')).toBeInTheDocument()
   })
 
+  it('auditoría B-02: el resumen del día muestra las propinas de hoy', async () => {
+    getResumenDiario.mockResolvedValueOnce({
+      ...mockResumenDiario,
+      propinas_por_medio: { efectivo: '1000.00', tarjeta: '500.00', transferencia: '0.00', otros: '0.00' },
+      total_propinas: '1500.00',
+    })
+    renderAdmin('ventas')
+    const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
+    expect(within(resumen).getByTestId('propinas-dia')).toHaveTextContent('Efectivo $1.000 · Tarjeta $500')
+  })
+
+  it('auditoría B-02: sin propinas (o con un backend anterior) no muestra la tarjeta', async () => {
+    renderAdmin('ventas')
+    const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
+    expect(within(resumen).queryByTestId('propinas-dia')).not.toBeInTheDocument()
+  })
+
   it('T-63: egresos, efectivo esperado y diferencias del local, de cada caja física y de cada turno', async () => {
     getResumenDiario.mockResolvedValueOnce({
       ...mockResumenDiario,

@@ -576,3 +576,22 @@ describe('#142 ronda 2 · el error no mueve los botones', () => {
     expect(screen.queryByText(/no se cierra nada/)).not.toBeInTheDocument()
   })
 })
+
+describe('ResumenDelDiaCajas · auditoría B-02', () => {
+  const RES = (o) => ({ fondo: '0', ventas_por_medio: { efectivo: '0', tarjeta: '0', transferencia: '0', otros: '0' }, total_vendido: '0', total_ingresos_manuales: '0', total_retiros: '0', efectivo_esperado: '0', monto_cierre_declarado: null, diferencia: null, ...o })
+
+  it('muestra las propinas del día por medio de pago', async () => {
+    resumenesDeHoy.mockResolvedValue([
+      { apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES({ propinas_por_medio: { efectivo: '1000', tarjeta: '500', transferencia: '0', otros: '0' }, total_propinas: '1500' }) },
+    ])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-11-15" />)
+    expect(await screen.findByTestId('dia-propinas')).toHaveTextContent('Efectivo $1.000 · Tarjeta $500')
+  })
+
+  it('sin propinas no muestra la cifra', async () => {
+    resumenesDeHoy.mockResolvedValue([{ apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES() }])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-11-15" />)
+    await screen.findByTestId('dia-medios')
+    expect(screen.queryByTestId('dia-propinas')).not.toBeInTheDocument()
+  })
+})

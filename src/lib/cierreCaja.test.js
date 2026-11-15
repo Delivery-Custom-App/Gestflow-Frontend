@@ -58,7 +58,15 @@ describe('armarResumenCierre', () => {
       esperado: 50200,
       contado: 50000,
       diferencia: -200,
+      propinas: null,
     })
+  })
+
+  it('auditoría B-02: trae las propinas del turno (la de efectivo ya está en lo esperado)', () => {
+    const r = armarResumenCierre({
+      resumen: { ...RESUMEN, propinas_por_medio: { efectivo: '200.00', tarjeta: '100.00', transferencia: '0.00', otros: '0.00' }, total_propinas: '300.00' },
+    })
+    expect(r.propinas).toEqual({ efectivo: 200, tarjeta: 100, transferencia: 0, otros: 0, total: 300 })
   })
 
   it('sin conteo no hay diferencia; sin movimientos las ventas quedan sin dato', () => {

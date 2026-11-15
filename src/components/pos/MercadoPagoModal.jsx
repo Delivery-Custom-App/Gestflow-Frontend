@@ -317,6 +317,11 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
                 <p className="text-right text-xs text-[hsl(var(--muted-foreground))]">
                   Consumo {fmt(total)} + propina {fmt(tipAmount)} = <strong>{fmt(paymentTotal)}</strong>
                 </p>
+                {tipAmount > 0 && (
+                  <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                    En efectivo, la propina queda en la caja y se suma al cierre. Con tarjeta, se cobra en la máquina.
+                  </p>
+                )}
                 {propinaExcesiva && (
                   <p role="alert" className="text-xs font-medium text-red-600">La propina no puede ser mayor que el consumo: revísala.</p>
                 )}

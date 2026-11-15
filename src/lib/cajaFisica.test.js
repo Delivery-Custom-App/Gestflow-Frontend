@@ -103,7 +103,28 @@ describe('errores y resumen', () => {
     })).toEqual({
       fondo: 50000, ventas: { efectivo: 12000, tarjeta: 8000, transferencia: 0, otros: 0 },
       ingresosCaja: 5000, retiros: 20000, esperado: 47000, contado: 46000, diferencia: -1000,
+      // Un backend anterior a B-02 no manda propinas: la pantalla no las muestra.
+      propinas: null,
     })
+  })
+
+  it('auditoría B-02: el resumen trae las propinas por medio de pago', () => {
+    const r = resumenParaPantalla({
+      efectivo_esperado: '61000.00',
+      propinas_por_medio: { efectivo: '1000.00', tarjeta: '500.00', transferencia: '0.00', otros: '0.00' },
+      total_propinas: '1500.00',
+    })
+    expect(r.propinas).toEqual({ efectivo: 1000, tarjeta: 500, transferencia: 0, otros: 0, total: 1500 })
+  })
+
+  it('auditoría B-02: el resumen del día suma las propinas de las aperturas', () => {
+    const conPropina = (efectivo, tarjeta) => ({
+      apertura: { status: 'open' },
+      resumen: { propinas_por_medio: { efectivo, tarjeta, transferencia: '0', otros: '0' } },
+    })
+    expect(sumarResumenDelDia([conPropina('1000', '500'), conPropina('200', '0')]).propinas)
+      .toEqual({ efectivo: 1200, tarjeta: 500, transferencia: 0, otros: 0, total: 1700 })
+    expect(sumarResumenDelDia([{ apertura: { status: 'open' }, resumen: { fondo: '0' } }]).propinas).toBeNull()
   })
 })
 

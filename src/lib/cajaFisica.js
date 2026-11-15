@@ -25,6 +25,7 @@
 import { apiRequest } from './apiClient'
 import { totalesDelConteo } from './efectivo'
 import { nombreVisible } from './altaUsuario'
+import { propinasDelResumen, sumarPropinas } from './propinas'
 
 const ruta = (id) => `/cajas-fisicas/${encodeURIComponent(String(id))}`
 const lista = (v) => (Array.isArray(v) ? v : [])
@@ -191,6 +192,7 @@ export function sumarResumenDelDia(items) {
     esperado: suma((r) => r.efectivo_esperado),
     contado: cerradas.length ? sumaCerradas((r) => r.monto_cierre_declarado) : null,
     diferencia: cerradas.length ? sumaCerradas((r) => r.diferencia) : null,
+    propinas: sumarPropinas(filas.map((i) => i.resumen)),
   }
 }
 
@@ -238,6 +240,8 @@ export function resumenParaPantalla(resumen) {
     esperado: numero(resumen?.efectivo_esperado),
     contado: numero(resumen?.monto_cierre_declarado),
     diferencia: numero(resumen?.diferencia),
+    // Auditoría B-02: la propina en efectivo ya está en `esperado`; la de tarjeta, no.
+    propinas: propinasDelResumen(resumen),
   }
 }
 

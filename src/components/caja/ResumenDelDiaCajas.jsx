@@ -5,6 +5,7 @@ import { formatCLPCurrency as formatMoney } from '../../lib/formatCLP'
 import { textoDiferencia } from '../../lib/arqueo'
 import { hoyEnChile } from '../../lib/fondoEmergencia'
 import { mensajeCajaFisica, resumenParaPantalla, resumenesDeHoy, sumarResumenDelDia } from '../../lib/cajaFisica'
+import { textoPropinas } from '../../lib/propinas'
 
 const dinero = (v) => (v === null || v === undefined ? '—' : formatMoney(v))
 const claseDif = (v) => (v === null || v === undefined ? '' : v < 0 ? 'text-red-600' : v > 0 ? 'text-amber-700' : 'text-emerald-700')
@@ -61,6 +62,10 @@ export default function ResumenDelDiaCajas({ cajasFisicas = [], version = 0, hoy
         <Cifra id="diferencia" etiqueta="Diferencia (cajas cerradas)" valor={dia.diferencia === null ? 'Sin cierres' : textoDiferencia(dia.diferencia)} clase={claseDif(dia.diferencia)} />
         <Cifra id="medios" etiqueta="Ventas por medio"
           valor={`Efectivo ${dinero(dia.ventas.efectivo)} · Tarjeta ${dinero(dia.ventas.tarjeta)} · Transf. ${dinero(dia.ventas.transferencia)}${dia.ventas.otros > 0 ? ` · Otros ${dinero(dia.ventas.otros)}` : ''}`} />
+        {/* Auditoría B-02: la propina en efectivo ya está en el efectivo esperado. */}
+        {dia.propinas?.total > 0 && (
+          <Cifra id="propinas" etiqueta="Propinas" valor={textoPropinas(dia.propinas, dinero)} />
+        )}
       </div>
       <ul aria-label="Cajas de hoy" className="flex flex-col gap-1.5">
         {estado.items.map(({ apertura, resumen }) => {

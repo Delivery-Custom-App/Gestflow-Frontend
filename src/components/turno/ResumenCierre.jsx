@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils'
 import { formatCLPCurrency as formatMoney } from '../../lib/formatCLP'
 import { textoDiferencia } from '../../lib/arqueo'
+import { filasDePropinas } from '../../lib/propinas'
 
 const dinero = (valor) => (valor === null || valor === undefined ? '—' : formatMoney(valor))
 
@@ -23,6 +24,7 @@ function Linea({ id, etiqueta, valor, destacada = false, clase = '' }) {
 export default function ResumenCierre({ resumen, digital = false, etiquetaRetiros = 'Retiros y gastos' }) {
   if (!resumen) return <p className="text-sm text-[hsl(var(--muted-foreground))]">Cargando el resumen del cierre…</p>
   const { fondo, ventas, ingresosCaja, retiros, esperado, contado, diferencia } = resumen
+  const propinas = filasDePropinas(resumen.propinas)
   const claseDiferencia = diferencia === null ? '' : diferencia < 0 ? 'text-red-600' : diferencia > 0 ? 'text-amber-700' : 'text-emerald-700'
 
   return (
@@ -34,6 +36,12 @@ export default function ResumenCierre({ resumen, digital = false, etiquetaRetiro
         <Linea id="ventas-tarjeta" etiqueta="Ventas con tarjeta" valor={dinero(ventas?.tarjeta)} />
         <Linea id="ventas-transferencia" etiqueta="Ventas por transferencia" valor={dinero(ventas?.transferencia)} />
         {ventas?.otros > 0 && <Linea id="ventas-otros" etiqueta="Ventas con otros medios" valor={dinero(ventas.otros)} />}
+        {/* Auditoría B-02: la propina en efectivo queda en la caja y ya está en lo esperado. */}
+        {propinas.map((p) => (
+          <Linea key={p.medio} id={`propinas-${p.medio}`}
+            etiqueta={p.medio === 'efectivo' ? 'Propinas en efectivo (en la caja)' : `Propinas: ${p.etiqueta.toLowerCase()}`}
+            valor={dinero(p.monto)} />
+        ))}
         <Linea id="ingresos" etiqueta="Ingresos de caja" valor={dinero(ingresosCaja)} />
         <Linea id="retiros" etiqueta={etiquetaRetiros} valor={dinero(retiros)} />
         <Linea id="esperado" etiqueta="Efectivo esperado" valor={dinero(esperado)} destacada />
