@@ -4,6 +4,7 @@ import { closeCaja, listCajas } from '../../lib/salesApi'
 import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
 import { hoyEnChile } from '../../lib/fondoEmergencia'
 import { turnoTerminado } from '../../lib/turnos'
+import { isV2FeatureEnabled } from '../../lib/v2Features'
 import { empleadosConTurnoHoy, liberarMaquina, mensajeSupervision, validarMotivo } from '../../lib/supervision'
 import ForzarTerminoForm, { Motivo } from './ForzarTerminoForm'
 
@@ -62,7 +63,9 @@ export default function SupervisionTurno({ turno, usuarios = [], onHecho }) {
   const terminado = turnoTerminado(turno)
   // B-04: un turno de antes de «la caja física manda» no cuelga de ninguna apertura, así que no se
   // cierra con la caja: se cierra solo, aquí.
-  const sinApertura = !turno.apertura_id && String(turno.status) === 'open'
+  // B-04: un turno de antes de la caja física (sin apertura) se cierra aquí. Solo con la caja física
+  // mandando: sin ella ningún turno tiene apertura y el cierre correcto es el arqueo del día.
+  const sinApertura = isV2FeatureEnabled('cajaFisicaManda') && !turno.apertura_id && String(turno.status) === 'open'
 
   const cerrarSinApertura = async () => {
     if (!window.confirm('¿Cerrar este turno? Ya no se podrá volver a abrir.')) return

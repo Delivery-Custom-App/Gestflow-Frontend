@@ -1,11 +1,12 @@
 /** Supervisión de un turno abierto (T-42): liberar máquina y terminar el turno. */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import SupervisionTurno from './SupervisionTurno'
 import { forzarTermino, liberarMaquina } from '../../lib/supervision'
 import { closeCaja, listCajas } from '../../lib/salesApi'
 import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
+import { V2_FEATURES } from '../../lib/v2Features'
 
 vi.mock('../../lib/supervision', async (importOriginal) => ({ ...(await importOriginal()), forzarTermino: vi.fn(), liberarMaquina: vi.fn() }))
 vi.mock('../../lib/salesApi', () => ({ listCajas: vi.fn(), closeCaja: vi.fn() }))
@@ -100,6 +101,17 @@ describe('SupervisionTurno · cerrar también su sesión (T-54)', () => {
 
 describe('SupervisionTurno · turno viejo sin apertura (auditoría B-04)', () => {
   const VIEJO = { ...TURNO, status: 'open', apertura_id: null, pos_machine_id: null, turno_terminado_at: '2026-10-13T20:00:00Z' }
+  // Solo con la caja física mandando hay turnos «de antes de la caja física».
+  const antes = V2_FEATURES.cajaFisicaManda
+  beforeEach(() => { V2_FEATURES.cajaFisicaManda = true })
+  afterEach(() => { V2_FEATURES.cajaFisicaManda = antes })
+
+  it('con la caja física apagada (producción hoy) no lo ofrece: el turno se cierra con su arqueo', () => {
+    V2_FEATURES.cajaFisicaManda = false
+    render(<SupervisionTurno turno={VIEJO} usuarios={USUARIOS} />)
+    expect(screen.queryByRole('button', { name: 'Cerrar turno' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/no se cierra con la caja/)).not.toBeInTheDocument()
+  })
 
   it('ofrece cerrarlo y lo cierra con confirmación', async () => {
     const user = userEvent.setup()
