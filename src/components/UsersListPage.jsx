@@ -526,7 +526,7 @@ export default function UsersListPage() {
                       </td>
                       {puedeCrear && (
                         <td className="py-2.5 px-5 text-right">
-                          <span className="inline-flex items-center gap-2">
+                          <span className="inline-flex flex-wrap items-center justify-end gap-2">
                             {puedeVerNegocio && puedeTenerVariosLocales(u.role) && (
                               <Button variant="outline" size="sm" onClick={() => setLocalesDe(u)}
                                 aria-label={`Locales de ${u.name || u.email}`}>
