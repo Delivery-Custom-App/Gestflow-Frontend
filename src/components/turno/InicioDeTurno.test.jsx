@@ -11,6 +11,7 @@ import { createCajaV2, getMiTurnoDeHoy } from '../../lib/salesApi'
 import { listarCajasFisicas } from '../../lib/administrativeApi'
 import { V2_FEATURES } from '../../lib/v2Features'
 import { elegirMaquinaDelTurno } from '../../lib/maquinasCobro'
+import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
 
 const sesion = vi.hoisted(() => ({ logout: vi.fn(), modelo: 'RESTAURANT' }))
 
@@ -24,6 +25,8 @@ vi.mock('../../lib/salesApi', () => ({ getMiTurnoDeHoy: vi.fn(), createCajaV2: v
 vi.mock('../../lib/maquinasCobro', async (importOriginal) => ({
   ...(await importOriginal()),
   elegirMaquinaDelTurno: vi.fn(),
+  // Por defecto el local tiene una máquina: así se pregunta con cuál cobrar.
+  listarMaquinasDelLocal: vi.fn(() => Promise.resolve([{ id: 'm-1', nombre: 'Point barra' }])),
 }))
 vi.mock('../../lib/administrativeApi', () => ({ listarCajasFisicas: vi.fn() }))
 // El cambio de local tiene sus propias pruebas.
@@ -296,6 +299,14 @@ describe('InicioDeTurno · máquina POS (T-71)', () => {
 
     expect(elegirMaquinaDelTurno).toHaveBeenCalledWith('turno-1', 'm-1', { compartir: false })
     expect(await screen.findByText('punto de venta · turno-1')).toBeInTheDocument()
+  })
+
+  it('restaurante: si el local no tiene máquinas, entra sin preguntar en cada carga (pruebas de punta a punta)', async () => {
+    getMiTurnoDeHoy.mockResolvedValue(TURNO)
+    listarMaquinasDelLocal.mockResolvedValueOnce([])
+    montar()
+    expect(await screen.findByText('punto de venta · turno-1')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tu turno no tiene máquina de cobro' })).not.toBeInTheDocument()
   })
 
   it('restaurante: sin máquina puede seguir cobrando sin tarjeta', async () => {

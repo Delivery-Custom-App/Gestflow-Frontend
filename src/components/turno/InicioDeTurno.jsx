@@ -14,6 +14,7 @@ import { mensajeTurnoTerminado, turnoTerminado } from '../../lib/turnos'
 import { elegirMaquinaDelTurno, errorAlTomarMaquina, turnoTieneMaquina } from '../../lib/maquinasCobro'
 import ElegirMaquina from './ElegirMaquina'
 import CambiarLocal from '../CambiarLocal'
+import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
 
 function Tarjeta({ titulo, subtitulo, children }) {
   return (
@@ -94,12 +95,20 @@ export default function InicioDeTurno({ localId, children }) {
   useEffect(() => {
     let ignore = false
     getMiTurnoDeHoy(localId)
-      .then((mio) => {
+      .then(async (mio) => {
         if (ignore) return
         setTurno(mio)
         // T-41: si su turno de hoy ya terminó, no vuelve a vender en él.
         // Con el turno ya abierto (volvió a entrar), elige máquina solo si no tiene una.
-        setFase(!mio ? 'pregunta' : turnoTerminado(mio) ? 'terminado' : eligeMaquina && !turnoTieneMaquina(mio) ? 'maquina-turno' : 'listo')
+        let fase = !mio ? 'pregunta' : turnoTerminado(mio) ? 'terminado' : eligeMaquina && !turnoTieneMaquina(mio) ? 'maquina-turno' : 'listo'
+        if (fase === 'maquina-turno') {
+          // Si el local no tiene ninguna máquina no hay nada que elegir: se sigue sin tarjeta sin
+          // preguntar en cada carga (las pruebas de punta a punta lo vieron en cada recarga).
+          const maquinas = await listarMaquinasDelLocal(localId).catch(() => null)
+          if (ignore) return
+          if (Array.isArray(maquinas) && maquinas.length === 0) fase = 'listo'
+        }
+        setFase(fase)
       })
       .catch((e) => {
         if (ignore) return
