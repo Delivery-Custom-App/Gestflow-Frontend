@@ -118,6 +118,19 @@ describe('DetalleTurno · efectivo esperado y por máquina (T-48)', () => {
     expect(within(tabla).getByText('2')).toBeInTheDocument()
   })
 
+  it('auditoría B-02: muestra las propinas del turno (las pruebas de punta a punta vieron que faltaban)', async () => {
+    getCajaResumen.mockResolvedValue({ ...CON_MAQUINAS, propinas_por_medio: { efectivo: '950.00', tarjeta: '0.00', transferencia: '0.00', otros: '0.00' }, total_propinas: '950.00' })
+    render(<DetalleTurno caja={{ id: 't-1' }} conArqueo />)
+    expect(await screen.findByTestId('propinas-turno')).toHaveTextContent('Efectivo $950')
+  })
+
+  it('sin propinas no muestra la cifra', async () => {
+    getCajaResumen.mockResolvedValue(CON_MAQUINAS)
+    render(<DetalleTurno caja={{ id: 't-1' }} conArqueo />)
+    await screen.findByText('Efectivo esperado en el cajón')
+    expect(screen.queryByTestId('propinas-turno')).not.toBeInTheDocument()
+  })
+
   it('sin cobros con tarjeta no muestra la tabla por máquina', async () => {
     getCajaResumen.mockResolvedValue({ ...CON_MAQUINAS, por_maquina: [] })
     render(<DetalleTurno caja={{ id: 't-1' }} conArqueo />)

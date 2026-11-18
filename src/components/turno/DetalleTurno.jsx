@@ -7,6 +7,7 @@ import { getCajaResumen, listOrdenesDelTurno } from '../../lib/salesApi'
 import { movimientosDelTurno, totalesDelTurno } from '../../lib/registroTurnos'
 import { etiquetaDenominacion, filasDelDesglose } from '../../lib/efectivo'
 import { monto, textoDiferencia } from '../../lib/arqueo'
+import { propinasDelResumen, textoPropinas } from '../../lib/propinas'
 
 // Canal del pedido (mesa, mostrador, delivery…), no cómo pagó el cliente.
 const MOVIMIENTO_SOURCE_LABEL = {
@@ -141,6 +142,7 @@ export default function DetalleTurno({ caja, conArqueo = false, cerradoPor = nul
   const porMetodo = Array.isArray(resumen?.por_metodo) ? resumen.por_metodo : []
   const porMaquina = Array.isArray(resumen?.por_maquina) ? resumen.por_maquina : []
   const efectivoEsperado = resumen?.efectivo_esperado != null ? formatMoney(Number(resumen.efectivo_esperado)) : '—'
+  const propinas = propinasDelResumen(resumen)
   // Billetes y monedas de la apertura (T-40): llegan cuando el backend los guarde (B-28).
   const desglose = filasDelDesglose(resumen?.apertura_desglose ?? caja?.apertura_desglose)
 
@@ -164,6 +166,12 @@ export default function DetalleTurno({ caja, conArqueo = false, cerradoPor = nul
                 Apertura + lo cobrado en efectivo − lo que salió. Es lo que debería haber al contar el cajón; lo cobrado con tarjeta no está ahí.
               </p>
             </div>
+            {/* Auditoría B-02: la propina en efectivo ya está sumada en el efectivo esperado. */}
+            {propinas?.total > 0 && (
+              <div className="col-span-3" data-testid="propinas-turno">
+                <Cifra label="Propinas" valor={textoPropinas(propinas, formatMoney)} />
+              </div>
+            )}
           </>
         )}
       </div>
