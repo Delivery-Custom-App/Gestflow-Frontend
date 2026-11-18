@@ -795,7 +795,7 @@ function WeeklyPurchasesPage() {
             <div>
               <h1 className="text-2xl font-bold text-[hsl(var(--foreground))]">Órdenes de compra semanales</h1>
               <p className="text-sm text-[hsl(var(--muted-foreground))] mt-0.5">
-                Planificá la compra por semana y proveedor, seguí el estado de cada orden.
+                Planifica la compra por semana y proveedor, y sigue el estado de cada orden.
               </p>
               <button
                 onClick={() => setGuideOpen(true)}

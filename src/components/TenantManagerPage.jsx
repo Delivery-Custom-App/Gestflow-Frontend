@@ -531,7 +531,7 @@ export default function TenantManagerPage() {
                   { title: 'Usuarios del negocio', desc: 'En el detalle de cada franquicia creas sus usuarios (dueño, encargados, vendedores), los editas, los desactivas y restableces su clave.' },
                   { title: 'Activar / desactivar', desc: 'Suspende el acceso de una franquicia: sus usuarios no pueden iniciar sesión. Los datos se conservan y puedes reactivarla cuando quieras.' },
                   { title: 'Auditoría', desc: 'Cada creación, edición o suspensión queda registrada con usuario y fecha.' },
-                  { title: 'Eliminar', desc: 'Borrado irreversible de la franquicia y todos sus datos (locales, usuarios, catálogo, ventas). Preferí Suspender si solo querés cortar acceso.', highlight: true },
+                  { title: 'Eliminar', desc: 'Borrado irreversible de la franquicia y todos sus datos (locales, usuarios, catálogo, ventas). Si solo quieres cortar el acceso, mejor usa Suspender.', highlight: true },
                 ].map(({ title, desc, highlight }) => (
                   <div key={title} className={`flex gap-3 rounded-xl p-3 ${highlight ? 'bg-red-50 border border-red-200' : 'bg-[hsl(var(--muted)/0.4)]'}`}>
                     <div>

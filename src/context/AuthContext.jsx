@@ -168,7 +168,7 @@ export function AppAuthProvider({ children }) {
 
       setUser(sessionUser)
       setUserRole(formatRoleLabel(roleFromDb))
-      setSuccessMessage(`Sesion iniciada como ${userEmail}.`)
+      setSuccessMessage(`Sesión iniciada como ${userEmail}.`)
 
       const loginRedirect = (import.meta.env.VITE_LOGIN_REDIRECT || '').trim()
       if (loginRedirect && typeof window !== 'undefined') {

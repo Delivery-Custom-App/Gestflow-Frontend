@@ -207,7 +207,7 @@ function ConfiguracionPage() {
         <Card>
           <CardHeader>
             <CardTitle>Contraseña</CardTitle>
-            <CardDescription>Cambiá la contraseña de tu cuenta.</CardDescription>
+            <CardDescription>Cambia la contraseña de tu cuenta.</CardDescription>
           </CardHeader>
           <CardContent>
             <ChangePasswordForm />

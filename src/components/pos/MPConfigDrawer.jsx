@@ -221,7 +221,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
       setDiscovered(devices.filter(d => !registeredIds.has(d.id)))
 
       if (data?.demo) {
-        toast.info('Conectá tu cuenta MercadoPago primero.')
+        toast.info('Conecta tu cuenta MercadoPago primero.')
       } else if (devices.length === 0) {
         toast.info('No encontramos lectores nuevos.')
       } else {
@@ -384,7 +384,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
               /* ── Sin cuenta ── */
               <div className="space-y-3">
                 <div className="text-center py-2">
-                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">Conectá tu cuenta de MercadoPago</p>
+                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">Conecta tu cuenta de MercadoPago</p>
                   <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
                     Necesario para usar lectores de tarjeta físicos en este local.
                   </p>
@@ -468,7 +468,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                   <div className="rounded-xl border-2 border-dashed border-[hsl(var(--border))] py-8 px-4 text-center">
                     <Wifi className="h-6 w-6 text-[hsl(var(--muted-foreground))] mx-auto mb-2 opacity-50" />
                     <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                      Todavía no agregaste ningún lector.<br />Tocá "Buscar lectores" para encontrarlo.
+                      Todavía no agregaste ningún lector.<br />Toca «Buscar lectores» para encontrarlo.
                     </p>
                   </div>
                 ) : (
@@ -589,7 +589,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                       type="password"
                       value={tokenInput}
                       onChange={e => setTokenInput(e.target.value)}
-                      placeholder="Pegá el token acá"
+                      placeholder="Pega el token aquí"
                       className="w-full h-9 border border-[hsl(var(--border))] rounded-md px-3 text-sm bg-[hsl(var(--card))] focus:outline-none focus:ring-2 focus:ring-blue-400/40"
                       autoComplete="off"
                     />
