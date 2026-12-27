@@ -1,7 +1,9 @@
 # Proceso — Rendiciones (Gastos y Transferencias)
 
-> **Última actualización:** 2026-09-03 — MrCasuela
+> **Última actualización:** 2026-12-27 — MrCasuela (aviso de pantalla eliminada)
 > (actualizar esta línea cada vez que se edite el documento)
+
+> **🔴 Pantalla apagada (eliminada).** Desde el 2026-09-13 (#26) Rendiciones no existe en la web: se quitó la sección de Administración, sus funciones de API y la bandera `rendiciones` (que ya no está en `src/lib/v2Features.js`). Las direcciones antiguas (`/local/:localId/administrativo/rendiciones`) redirigen a Ventas. Los gastos del local se llevan hoy en Administración → **Fondo de emergencia** (bandera `fondoEmergencia`). Lo que sigue describe el proceso tal como era contra el backend legacy, por si se porta a Backend V2; las funciones y la bandera que nombra ya no están en el código.
 
 > **⚠️ Nota de alcance — leer antes de seguir:** este proceso está **apagado a propósito en Backend V2** vía el flag `rendiciones: false` (`src/lib/v2Features.js`, comentario en el código: *"Gastos, transferencias y dashboard de rendiciones (aún no en V2)"*). A diferencia de Compras Semanales (`PROCESO_COMPRAS_SEMANALES.md`), acá **sí hay una guardia explícita**: con el flag apagado, las funciones de escritura (`postExpense`, `postTransfer`, `patchExpense`, `patchTransfer`) lanzan un error controlado antes de llamar a la red, y las de lectura devuelven listas vacías sin error. La UI también muestra un aviso claro ("Rendiciones aún no disponibles"). Verificado: `/expenses`, `/transfers` y `/dashboard/rendiciones` no existen tampoco en `Gestflow-Backend-V2/app/api/routes/` — el proceso completo, tal como se describe acá, solo corrió (y solo funciona) contra el backend **legacy `Gestflow-backend`**. Se documenta para cuando/si se porte a V2.
 
