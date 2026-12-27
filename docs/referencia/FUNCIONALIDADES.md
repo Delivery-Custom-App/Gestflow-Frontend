@@ -1,210 +1,137 @@
-# Funcionalidades del Sistema — SibaGestión
+# Funcionalidades del Sistema Web — AUNARO
 
-Sistema de gestión para restaurantes y locales gastronómicos. Multi-local, multi-rol, con integración de pagos y control operativo completo.
+> **Última actualización:** 2026-12-27 — MrCasuela (reescrito según el código de Develop: se quitan módulos apagados o eliminados, se suman caja, inventario unificado, máquinas POS y fondo de emergencia)
+
+Sistema de gestión para restaurantes y locales gastronómicos. Multi-local, multi-rol, con cobro con tarjeta vía MercadoPago Point. Este listado describe lo que **hoy** hace la web contra Backend V2 (rama Develop). Lo apagado se lista al final, en «Apagado o eliminado».
 
 ---
 
 ## Módulos principales
 
-### 1. Punto de Venta (POS)
+### 1. Punto de Venta — Restaurante (mesas)
 
-Terminal digital de atención pensado para mozos y cajeros.
+Para locales con mesas (`sales_model = RESTAURANT`). Menú «POS Restaurante → Gestión de Mesas».
 
-- **Mapa de mesas** visual con estado en tiempo real (Libre / Ocupada / En cobro), codificado por color
-- **Gestión de órdenes** por mesa: agregar, editar y eliminar productos en cualquier momento
-- **Historial de estado** de cada orden (apertura, modificaciones, cierre)
-- **Métodos de pago**: Efectivo, Débito, Crédito, Transferencia y MercadoPago
-- **Pago dividido**: divide la cuenta entre varios comensales con métodos distintos
-- **Cobro con MercadoPago**: integración con Checkout Pro y terminales POS físicas (Point)
-- **Filtros de mesas**: por estado, sector o búsqueda rápida
-- **KPIs en tiempo real**: mesas libres, ocupadas y en proceso de cobro
-
----
-
-### 2. Cocina (Kitchen Display System)
-
-Vista dedicada para el equipo de cocina, sin necesidad de impresión.
-
-- **Pantalla de comandas** en tiempo real, actualizada automáticamente
-- **Cronómetro por orden**: indica el tiempo transcurrido desde la apertura
-- **Vista limpia y legible** optimizada para ambientes de cocina
-- **Sin necesidad de papel**: alternativa digital a la comanda impresa
+- **Grilla de mesas** con su estado (disponible / ocupada), números arriba (KPIs) y filtros. Se actualiza sola cada 30 segundos y al volver a la pestaña.
+- **Crear, editar y dar de baja mesas**; las dadas de baja se ven aparte («Mesas dadas de baja») y se pueden reactivar.
+- **Juntar mesas** en un grupo y **separarlas**; al cobrar la mesa principal, el grupo se libera.
+- **Traspasar mesas** de un mesero a otro (si el traspaso sale a medias, se refresca y quedan solo las que fallaron).
+- **Pedido por mesa**: agregar productos, ver e imprimir la **comanda** desde la mesa.
+- **Cobro** en efectivo o con tarjeta (MercadoPago Point), con propina opcional. Si la mesa tiene dos pedidos, se cobran de a uno.
+- **Liberar mesa** sin cobrar, con motivo (cancela lo no cobrado).
+- En restaurante, el encargado no abre pedidos: los abre el mesero con su turno.
 
 ---
 
-### 3. Impresión de Comandas
+### 2. Punto de Venta — Venta directa (mostrador)
 
-- Impresoras configurables por local (nombre, modelo, IP y puerto)
-- Impresión y reimpresión de comanda desde el POS
-- Historial de impresiones por orden
-- Test de conexión de impresora desde el panel
+Para locales al paso (`sales_model = AL_PASO`). Menú «Punto de venta → Venta directa».
 
----
-
-### 4. Inventario
-
-Control completo del stock y los insumos del local.
-
-- **Stock por producto** con niveles de alerta: Óptimo, Bajo y Crítico
-- **Ajustes manuales** de stock con trazabilidad (movimientos registrados)
-- **Costo unitario** editable por producto
-- **Filtros avanzados**: por categoría, estado de stock y búsqueda de texto
-- **KPIs de inventario**: valor total del stock, productos en estado crítico, bajo y óptimo
-- **Exportación** de datos de inventario
+- Listado de productos del local, **carrito** y cobro en un paso.
+- El stock **no bloquea** la venta: si el sistema tiene menos, se avisa que habrá que recontar y el faltante queda en el historial del stock.
+- **Pedidos sin cobrar** del turno (ventas que fallaron o cobros que siguieron en la máquina), para cobrarlos o cancelarlos.
+- Boleta generada por el backend e impresa desde el navegador.
 
 ---
 
-### 5. Recetas
+### 3. Cobro con tarjeta (MercadoPago Point)
 
-Gestión de recetas vinculadas directamente al inventario.
-
-- Creación de recetas con ingredientes y cantidades
-- **Consumo automático de stock** al confirmar una venta
-- **Factor de porcionamiento** configurable por receta
-- **Versiones de receta**: historial de cambios con trazabilidad completa
-- Estado activo / inactivo por receta
-- KPIs: costo promedio por receta, margen estimado
+- El cobro se envía al lector físico apenas se elige «MercadoPago Point» (débito o crédito).
+- La pantalla espera y consulta el estado cada 3 segundos; también confirma el webhook de MercadoPago en el backend.
+- Mientras el cobro está en la máquina no se puede cobrar en efectivo, cancelar el pedido ni liberar la mesa, y el navegador avisa antes de recargar.
+- Si cancelar no se puede (409), el cobro sigue vivo y se sigue esperando.
+- Idempotencia: los reintentos no duplican pedidos.
 
 ---
 
-### 6. Proveedores
+### 4. Turnos y caja
 
-Módulo de gestión de proveedores y compras.
+Ver el detalle en [`../proceso/PROCESO_CAJA_APERTURA_CIERRE.md`](../proceso/PROCESO_CAJA_APERTURA_CIERRE.md).
 
-- Registro y edición de proveedores con información de contacto
-- **Historial de compras** por proveedor
-- **KPIs de proveedores**: insumos suministrados, costos acumulados, frecuencia de entregas
-- Filtros por nombre y categoría
-
----
-
-### 7. Órdenes de Compra Semanales
-
-Planificación de compras periódicas a proveedores.
-
-- Creación de órdenes en estado **borrador** antes de confirmar
-- Líneas de orden editables (producto, cantidad, costo estimado)
-- Flujo de estados: Borrador → Enviada → Recibida
-- **Vista de impresión** en formato HTML para envío al proveedor
-- Total estimado en CLP calculado automáticamente
-- Historial completo de órdenes anteriores
+- Cada vendedor **inicia su turno** al entrar al punto de venta (sin efectivo inicial) y lo **termina** al irse. En restaurante elige con qué máquina POS cobra.
+- **Caja y turnos** (Administración): abrir turnos de caja, registrar retiros, gastos e ingresos, supervisar (liberar máquina, forzar término) y **cerrar con arqueo** (conteo por billetes y monedas, nota si no cuadra, comprobante).
+- **«La caja física manda»** (bandera `cajaFisicaManda`, apagada por defecto): el encargado o el dueño abre y cierra la caja física contando el efectivo y el cierre va en dos pasos.
+- **Mis turnos**: el vendedor ve sus turnos y su resumen (solo lectura).
+- **Mesas no cobradas** (o pedidos no cobrados, en al paso): lo que quedó sin cobrar al cerrar, filtrado por días.
 
 ---
 
-### 8. Gastos
+### 5. Inventario
 
-Registro y control de todos los gastos operativos.
+Menú «Inventario», en una sola sección con tres partes:
 
-- Categorías: Insumos, Servicios, Mantenimiento, Personal, Otros
-- Flujo de **aprobación**: Pendiente → Aprobado / Rechazado
-- Filtros por categoría, estado y rango de fechas
-- Integración con el flujo de caja del local
-
----
-
-### 9. Transferencias
-
-Registro de movimientos de dinero entre cajas o cuentas.
-
-- Registro con monto, origen, destino y descripción
-- Historial filtrable por fecha
-- Integración directa con el módulo de Dashboard
+- **Resumen**: KPIs, por reponer, mermas de la semana, distribución del stock, «Hay que reponer» (con «Sumar unidades»), movimientos del día y los más vendidos.
+- **Productos**: tabla con precio, costo, stock actual, mínimo, máximo, nivel crítico, valor total, estado (Óptimo / Bajo / Crítico) y **«En venta» por local**. Filtros con su cantidad, búsqueda y categoría. «Nuevo producto» y «Editar producto» con **precio de venta** aparte del costo. Historial del stock por producto.
+- **Platos preparados**: tarjetas con precio, costo, margen y «En venta»; nuevo, editar y quitar del menú. No llevan stock por unidades.
 
 ---
 
-### 10. Dashboard y Reportes
+### 6. Administración del local
 
-Visión financiera y operativa del local en un solo lugar.
-
-- **Ingresos de los últimos 7 días** con gráfico de tendencia
-- **Desglose de gastos** por categoría (gráfico de torta)
-- **Rendiciones de caja**: flujo de ingresos y egresos por período
-- **Reportes del POS**:
-  - Top productos más vendidos
-  - Ventas por método de pago
-  - Ventas por categoría
-  - Comparativo semana actual vs. semana anterior
-- **Metas de ventas**: definición de objetivo y seguimiento de avance
-- **Dashboard consolidado** para ver múltiples locales (SUPERADMIN)
-- **Exportación a PDF** del dashboard consolidado
-- **Stream en tiempo real** via WebSocket
+- **Ventas**: ventas de hoy por medio de pago, tendencia de 7 días, top de productos, resumen del día de las cajas y **detalle de órdenes** cobradas (solo las de hoy), con boleta.
+- **Caja y turnos** (ver módulo 4).
+- **Mesas no cobradas**.
+- **Fondo de emergencia** (bandera `fondoEmergencia`): monto fijo, saldo, gastos y reposiciones con fecha, correcciones e historial. Solo dueño y encargado escriben.
 
 ---
 
-### 11. Alertas
+### 7. Dashboard
 
-Sistema de notificaciones internas para el equipo de gestión.
-
-- Alertas automáticas por **stock crítico**
-- Alertas por **órdenes atrasadas**
-- Alertas por **transferencias pendientes**
-- Alertas por **gastos sin aprobar**
-- Resolución y seguimiento de alertas desde el panel
-- Contador de alertas pendientes visible en la interfaz
+- **Dashboard del local**: ventas de hoy, de los últimos 7 días, ticket promedio, pedidos cancelados, totales de inventario por estado, ventas por día, comparativo semanal y distribución por medio de pago.
+- **Inicio del dueño** (`/admin`): sus locales y los indicadores del negocio.
 
 ---
 
-### 12. Cajas
+### 8. Máquinas POS y MercadoPago
 
-Control de cajas registradoras por local.
-
-- Creación y edición de cajas por local
-- **Asignación de usuarios a cajas** específicas
-- Soporte para múltiples cajas en simultáneo
-- Integración con POS y rendiciones
+- **Máquinas POS** (solo el dueño): máquinas agrupadas por local con su caja física, proveedor, terminal y ocupación; terminales que MercadoPago ve y AUNARO no («Sin registrar»), registrarlas en un local y moverlas de local.
+- **Configurar POS**: conectar la cuenta de MercadoPago (OAuth o token; **solo el dueño**) y administrar los lectores del local.
+- **Vincular una caja física con MercadoPago Point** (ver [`../proceso/PROCESO_CAJA_MP_PAIRING.md`](../proceso/PROCESO_CAJA_MP_PAIRING.md)).
 
 ---
 
-### 13. Integración MercadoPago
+### 9. Usuarios y roles
 
-Cobro digital integrado al flujo de POS.
-
-- **Checkout Pro**: genera preferencia de pago y redirige al cliente (QR o link)
-- **Terminales POS físicas (Point)**: vinculación de lectores de tarjeta al sistema
-  - Descubrimiento automático de dispositivos desde la cuenta MP
-  - Asignación de un dispositivo por caja
-  - Vinculación y desvinculación desde panel de configuración
-- **OAuth "Conectar con MercadoPago"**: vinculación de cuenta MP sin copiar tokens manualmente
-- Credenciales **por local**: cada franquicia conecta su propia cuenta
-- Webhook de confirmación de pago (HMAC-SHA256 validado)
-- Idempotencia: no se generan órdenes duplicadas ante reintentos
-
----
-
-### 14. Gestión de Usuarios y Roles
-
-Control de acceso basado en roles (RBAC).
-
-| Rol | Descripción |
+| Rol (como se ve) | Qué hace |
 |---|---|
-| **SUPERADMIN** | Acceso total al sistema, gestión de negocios, locales y usuarios |
-| **ADMIN** | Gestión completa de su local (POS, inventario, administrativo, reportes) |
-| **CAJERO** | Acceso a POS, órdenes, gastos, transferencias y vista de cocina |
-| **EMPLEADO** | Acceso a POS, órdenes y vista de cocina |
+| **Superadmin** | Plataforma completa (`/gestor/*`): negocios, resumen global, usuarios, auditoría y observabilidad. |
+| **Admin Negocio** (dueño) | Todos sus locales: Inicio, Usuarios, Máquinas POS, Administración, Inventario, punto de venta. |
+| **Admin** (encargado) | Un solo local asignado: Administración, Inventario, Usuarios de su local, punto de venta (en restaurante no vende). |
+| **Empleado / Cajero** | Solo el punto de venta de su local (mesas o venta directa) y «Mis turnos». |
 
-- Creación de usuarios con asignación de rol y local
-- Cambio de contraseña y edición de perfil
-- Selector de local al iniciar sesión (multi-local)
-
----
-
-### 15. Gestión Multi-local (Franquicias)
-
-Soporte nativo para negocios con múltiples sucursales.
-
-- Un negocio puede tener N locales, cada uno con su propia configuración
-- Dashboard consolidado con métricas de todos los locales
-- Cada local tiene su propio inventario, proveedores, cajas, usuarios y cuenta MP
-- El SUPERADMIN puede operar cualquier local sin restricciones
-- Mapa de franquicias disponible para vista geográfica
+- Alta de usuarios con rol y local; cambio de contraseña obligatorio cuando corresponde.
+- Un Admin o un vendedor no puede entrar a otro local cambiando la URL (`LocalIdGuard`, defensa en el cliente; la autoridad real es el backend).
 
 ---
 
-### 16. Onboarding Interactivo
+### 10. Gestión multi-local y plataforma (Superadmin)
 
-- Tour guiado al primer ingreso, adaptado por rol
-- Pasos contextuales que señalan los elementos de la interfaz
-- Posibilidad de repetir el tutorial en cualquier momento
+Ver [`../manuales/MANUAL_GESTOR_NEGOCIOS.md`](../manuales/MANUAL_GESTOR_NEGOCIOS.md): negocios y sus locales, resumen global, usuarios de la plataforma, auditoría global y observabilidad.
+
+---
+
+### 11. Onboarding y configuración
+
+- Tour guiado al primer ingreso, adaptado por rol (superadmin, dueño/encargado, vendedor). Hoy no hay botón para repetirlo.
+- **Configuración**: nombre y apellido editables, cambio de contraseña.
+
+---
+
+## Apagado o eliminado
+
+| Qué | Estado | Dónde se controla |
+|---|---|---|
+| Cocina (KDS) | Apagado; la comanda se ve desde la mesa | `kitchenView: false` |
+| Recetas | Apagado; el inventario se lleva por unidades | `recipes: false` |
+| RRHH (fichas, turnos, permisos) | Apagado por decisión de producto | `hrModule: false` |
+| Proveedores | Apagado (falta en Backend V2) | `suppliers: false` |
+| Pedidos / Compras semanales | Apagado (falta en Backend V2) | `weeklyPurchases: false` |
+| Pagos divididos | Apagado (falta en Backend V2) | `splitPayments: false` |
+| Cobro con tarjeta unificado (MercadoPago o Haulmer) | Apagado | `cobroTarjetaUnificado: false` |
+| Rendiciones, gastos y transferencias, alertas, metas y bonos | Eliminados de la web (2026-09-13) | — |
+| Impresoras configurables, Checkout Pro, promociones | No existen en la web | — |
+
+Las banderas viven en `src/lib/v2Features.js`.
 
 ---
 
@@ -212,24 +139,9 @@ Soporte nativo para negocios con múltiples sucursales.
 
 | Característica | Detalle |
 |---|---|
-| **Modo oscuro / claro** | Toggle persistente en toda la aplicación |
-| **Responsive** | Optimizado para desktop, tablet y móvil |
+| **Modo oscuro / claro** | Interruptor en la barra, guardado en el navegador |
+| **Responsive** | Desktop, tablet y móvil |
 | **Carga rápida** | Code-splitting y lazy-loading por módulo |
-| **Autenticación segura** | Backend local con JWT y renovación automática de sesión |
-| **Seguridad a nivel de datos** | Row Level Security (RLS) en base de datos |
-| **Operación offline parcial** | Idempotencia para evitar duplicados al reconectar |
-| **Actualizaciones en tiempo real** | WebSocket para dashboard y alertas |
-| **API documentada** | Swagger UI disponible en `/api/docs` |
-
----
-
-## Resumen de alcance
-
-| Categoría | Cantidad |
-|---|---|
-| Módulos principales | 16 |
-| Endpoints de API | 130+ |
-| Tablas de base de datos | 30+ |
-| Roles de usuario | 4 |
-| Métodos de pago soportados | 6 |
-| Migraciones de base de datos | 27 |
+| **Autenticación** | JWT de Backend V2 con renovación automática de sesión (el token de renovación vive solo en memoria) |
+| **Idempotencia** | Reintentos sin pedidos duplicados |
+| **CSP** | Política de seguridad de contenido inyectada en el build de producción |

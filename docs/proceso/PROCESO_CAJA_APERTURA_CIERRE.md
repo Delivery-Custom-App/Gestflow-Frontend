@@ -1,9 +1,14 @@
 # Proceso — Apertura y Cierre de Caja
 
-> **Última actualización:** 2026-09-03 — MrCasuela
+> **Última actualización:** 2026-12-27 — MrCasuela (reescrito: cierre con arqueo en la web, turno de caja y «la caja física manda»)
 > (actualizar esta línea cada vez que se edite el documento)
 
-> **⚠️ Nota de alcance — leer antes de seguir:** este documento cubre un proceso **incompleto en la UI a propósito documentado así**. La **apertura** de caja está implementada de punta a punta. El **cierre y arqueo** está completamente construido en Backend V2 (endpoint, cálculo de total esperado por método de pago) pero **no existe ningún botón ni pantalla en el frontend para cerrarla** — verificado: no hay ninguna referencia a "cerrar caja" en todo el código de `Gestflow-Frontend`. Este documento existe precisamente para dejar esa brecha registrada (§6), no porque el proceso esté terminado.
+> **⚠️ Nota de alcance — leer antes de seguir:** la web tiene **dos formas** de abrir y cerrar la caja, y cuál se ve depende de la bandera `cajaFisicaManda` (`src/lib/v2Features.js`), que se lee de la variable de entorno `VITE_CAJA_FISICA_MANDA` **al compilar**:
+>
+> - **Bandera apagada (por defecto, y lo que hay hoy en producción):** el **turno de caja**. Cada persona que vende abre su turno sobre una caja física; el encargado o el dueño lo cuenta y lo cierra con arqueo. Ver §3.1.
+> - **Bandera encendida («la caja física manda», #133 y #140):** el encargado o el dueño **abre y cierra la caja física** contando billetes y monedas; los empleados inician su turno sin plata sobre una caja ya abierta, y el turno se cierra con su caja. Ver §3.2. Se enciende junto con el interruptor `CAJA_FISICA_MANDA` del backend.
+>
+> Las dos formas tienen apertura **y cierre** en la web. La versión anterior de este documento decía que no había cierre: eso ya no es así.
 
 ---
 
@@ -11,75 +16,116 @@
 
 ### 1.1 Objetivo
 
-Abrir una caja para que un local pueda operar el POS (toda venta requiere una caja abierta — ver precondición en [`PROCESO_VENTA.md`](PROCESO_VENTA.md) §1.3) y, en teoría, cerrarla al final del turno con un arqueo que compare lo esperado contra lo contado.
+Dejar una caja abierta para que el local pueda vender (toda venta necesita un turno abierto — ver [`PROCESO_VENTA.md`](PROCESO_VENTA.md) §1.3) y, al final del día, cerrarla contando el efectivo y comparándolo con lo que el sistema espera.
 
 ### 1.2 Actores
 
 | Actor | Rol |
 |---|---|
-| **Admin / Owner** | Crea la caja y asigna qué cajero la opera. Un rol `Empleado` puro no puede crear una caja directamente (ver §4). |
-| **Cajero (empleado asignado)** | Opera la caja ya abierta desde el POS — no la abre ni la cierra él mismo. |
-| **Backend V2** | Valida transiciones de estado y calcula el resumen/arqueo. |
+| **Dueño (Admin Negocio) / Encargado (Admin)** | Abren y cierran: con la bandera apagada cierran los turnos con arqueo; con la bandera encendida abren y cierran la caja física. Registran retiros e ingresos, liberan máquinas y terminan turnos a la fuerza. En un local **restaurante** el encargado no vende: no abre turno propio ni abre o cobra pedidos (`puedeVender`, `src/lib/rolesCaja.js`). |
+| **Vendedor (Empleado / Cajero)** | Inicia **su propio turno** al entrar al punto de venta (sin efectivo inicial) y lo termina al irse. No cierra cajas: si lo intenta, el backend responde 403. |
+| **Backend V2** | Valida quién puede hacer qué, calcula lo esperado y la diferencia, y exige nota si no cuadra. |
 
 ### 1.3 Precondiciones
 
-- El local existe y tiene al menos un cajero (`cashier_user_id`) al que asignar la caja.
-- Quien crea la caja tiene rol Admin/Owner/Superadmin (no `Empleado`).
+- El local tiene al menos una **caja física** creada (Administración → Caja y turnos; con la bandera encendida, en la parte «Cajas y máquinas»).
+- Restaurante: para cobrar con tarjeta, el vendedor elige una máquina POS al iniciar su turno (bandera `eleccionMaquinaVendedor`, encendida). Puede seguir sin máquina y cobrar solo sin tarjeta.
+- Con la bandera encendida: el vendedor solo puede iniciar turno si el encargado o el dueño ya abrió una caja física.
 
-### 1.4 Resultado esperado (apertura)
+### 1.4 Resultado esperado
 
-Una caja en estado `OPEN`, con `monto_apertura` (efectivo inicial) y `cashier_user_id` asignados, lista para que ese cajero registre ventas.
+- **Apertura:** un turno abierto (bandera apagada) o una caja física abierta con su fondo contado (bandera encendida), lista para vender.
+- **Cierre:** la caja cerrada, con lo esperado, lo contado, la diferencia (y su nota si no cuadra) y un comprobante para imprimir o descargar.
 
 ### 1.5 Alcance y fuera de alcance
 
-Dentro: creación de caja (apertura) tal como existe hoy, y la lógica de cierre/arqueo tal como está construida en el backend (aunque sin UI). Fuera: conciliación contable posterior, vinculación con MercadoPago (ver [`PROCESO_CAJA_MP_PAIRING.md`](PROCESO_CAJA_MP_PAIRING.md)).
+Dentro: apertura, movimientos de efectivo, término de turnos y cierre con arqueo, en las dos formas. Fuera: conciliación contable posterior, vinculación con Mercado Pago (ver [`PROCESO_CAJA_MP_PAIRING.md`](PROCESO_CAJA_MP_PAIRING.md)), fondo de emergencia (Administración → Fondo de emergencia, bandera `fondoEmergencia`).
 
 ---
 
 ## 2. Diagrama BPMN (Mermaid)
 
+### 2.1 Bandera apagada — turno de caja (hoy en producción)
+
 ```mermaid
 flowchart TD
-    Start(("Admin/Owner
-    necesita habilitar
-    un cajero")) --> Create["Crear Caja:
-    elegir cajero + monto
-    de apertura"]
-    Create --> Open(("Caja OPEN
-    lista para vender"))
-
-    Open --> Sell["Cajero registra ventas
+    Start(("Empieza el día")) --> Open["Encargado/dueño:
+    «+ Abrir turno de caja»
+    con el efectivo inicial"]
+    Start --> Seller["Vendedor entra al POS:
+    «¿Iniciar turno?»
+    (sin efectivo)"]
+    Open --> Sell["Ventas del día
     (ver PROCESO_VENTA.md)"]
-    Sell -.acumula movimientos.-> Open
+    Seller --> Sell
+    Sell -.retiros, gastos, ingresos.-> Sell
+    Sell --> End["Vendedor:
+    «Terminar turno»"]
+    End --> Close["Encargado/dueño abre el turno
+    en Caja y turnos → «Cerrar turno»:
+    resumen, quién sigue en turno,
+    mesas no cobradas"]
+    Close --> Count["Contar billetes y monedas
+    (caja física) — nota si no cuadra"]
+    Count --> Done(("Turno cerrado
+    + comprobante"))
+```
 
-    Open --> Gap[["⚠ GAP: no existe pantalla
-    de cierre en el frontend"]]
-    Gap -.-> CloseIdeal["Cierre ideal (backend listo,
-    sin UI): comparar total
-    esperado vs contado por
-    método de pago"]
+### 2.2 Bandera encendida — la caja física manda
 
-    style Gap fill:#fef3c7,stroke:#d97706,color:#78350f
-    style CloseIdeal stroke-dasharray: 5 5
+```mermaid
+flowchart TD
+    Start(("Empieza el día")) --> Open["Encargado/dueño:
+    «Abrir caja» en La caja del día
+    contando billetes y monedas"]
+    Open --> Shift["Cada vendedor inicia
+    su turno sobre la caja abierta
+    (sin plata)"]
+    Shift --> Sell["Ventas del día"]
+    Sell -.retiros e ingresos del cajón.-> Sell
+    Sell --> Review["Cerrar caja — paso 1, Revisar:
+    pedidos que quedarán no cobrados,
+    cobro con tarjeta en curso,
+    empleados en turno"]
+    Review -->|cobro con tarjeta en curso| Wait["Esperar a que termine"]
+    Wait --> Review
+    Review -->|puede contar| Count["Paso 2, Contar a ciegas:
+    billetes y monedas —
+    nota si no cuadra"]
+    Count --> Done(("Caja cerrada
+    + resumen y comprobante"))
 ```
 
 ---
 
 ## 3. Detalle de actividades
 
-### 3.1 Apertura (implementada)
+### 3.1 Bandera apagada — turno de caja
 
 | Actividad | Qué hace el usuario/sistema | Componente técnico | API / Evento | Datos principales |
 |---|---|---|---|---|
-| Crear Caja | El admin abre el modal "Nueva Caja" desde la pestaña Caja Virtual del módulo Administrativo, elige el cajero y el monto de apertura | `NuevaCajaModal` (`AdministrativeModule.jsx`) | `POST /cajas` | `local_id`, `cashier_user_id`, `monto_apertura` |
-| Operar la caja | El cajero asignado usa el POS normalmente — cada venta completada suma un movimiento de ingreso a esta caja | ver `PROCESO_VENTA.md` | `PATCH /orders/{id}` (efecto colateral) | `movimientos_caja` |
+| Abrir turno (encargado/dueño) | Administración → Caja y turnos → «+ Abrir turno de caja». Elige la caja física (si hay una sola, se elige sola) y escribe el efectivo inicial; si lo deja vacío, se abre en $0 después de confirmar. Se muestra la diferencia con lo que dejó el último cierre de esa caja | `NuevaCajaModal` (`AdministrativeModule.jsx`) → `createCaja` | `POST /cajas` | `caja_fisica_id`, `cashier_user_id` (quien abre), `monto_apertura` |
+| Iniciar turno (vendedor) | Al entrar al punto de venta sin turno abierto hoy se le pregunta «¿Iniciar turno?». No pide efectivo. En restaurante elige antes su máquina POS (o la comparte con una persona más) | `InicioDeTurno`, `ElegirMaquina` | `POST /cajas` | `monto_apertura: 0`, `pos_machine_id`, `compartir` |
+| Registrar movimiento | En el detalle del turno: «Registrar movimiento» (retiro, gasto o ingreso). No se edita ni se borra: un error se compensa con otro | `RegistrarMovimientoCaja` | `POST /cajas/{id}/movimientos` | tipo, método, monto, nota |
+| Supervisar | En el detalle del turno: liberar la máquina del vendedor o «Forzar término» del turno, siempre con motivo; si tiene mesas abiertas hay que pasarlas a otro empleado con turno | `SupervisionTurno`, `ForzarTerminoForm` | `POST /pos-machines/{id}/liberar`, `POST /cajas/{id}/forzar-termino` | `motivo`, `reasignar_a_user_id` |
+| Terminar turno (vendedor) | Desde la barra del turno, al terminar la jornada. Suelta la máquina; la caja queda abierta para que la cierren | `TurnoVendedorBarra` → `terminarTurno` | `POST /cajas/{id}/terminar-turno` | — |
+| Cerrar turno con arqueo | El encargado o el dueño abre el turno en Caja y turnos → «Cerrar turno». Ve en una pantalla el resumen (fondo, ventas por medio de pago, ingresos, retiros y gastos, efectivo esperado), quién sigue en turno (con «Forzar término») y qué mesas quedarán «no cobradas». En caja física cuenta billetes y monedas; en caja digital se cierra sin arqueo. Si no cuadra, la nota es obligatoria. Al cerrar se ofrece el comprobante | `CerrarTurno`, `ResumenCierre`, `ConteoEfectivo`, `TrabajadoresSinTerminar` | `GET /cajas/{id}/resumen`, `PATCH /cajas/{id}` | `status=closed`, `monto_cierre_declarado`, `nota_cierre` |
+| Resumen del día | En Administración → Ventas, el consolidado de todos los turnos del local | `ResumenDiarioTurnos` | `GET /cajas/resumen-diario` | `business_date`, `por_caja_fisica` |
 
-### 3.2 Cierre (backend listo, sin UI — ver §6)
+### 3.2 Bandera encendida — la caja física manda
 
-| Actividad | Qué haría el usuario/sistema | Componente técnico | API / Evento | Datos principales |
+Caja y turnos se ve en tres partes para el encargado y el dueño: **Hoy** (tarjetas de números, «La caja del día», «Quién está trabajando» y, si los hay, «Turnos viejos sin cerrar»), **Historial** (aperturas y turnos) y **Cajas y máquinas**.
+
+| Actividad | Qué hace el usuario/sistema | Componente técnico | API / Evento | Datos principales |
 |---|---|---|---|---|
-| Cerrar caja | *(no existe botón)* — el backend acepta `PATCH /cajas/{id}` con `status=closed` | `CajaService.update` (`app/services/cajas.py`) | `PATCH /cajas/{id}` | `status=CLOSED`, `closed_at` |
-| Ver resumen/arqueo | *(no existe pantalla)* — el backend calcula el total esperado vs. ingresado, desglosado por método de pago | `CajaService.get_resumen` | `GET /cajas/{id}/resumen` | `monto_apertura`, `total_ingresos`, `total_esperado`, `por_metodo` |
+| Abrir caja física | Hoy → La caja del día → «Abrir caja». Cuenta billetes y monedas del fondo. Se compara con el último cierre de esa caja; si no coincide, la nota es obligatoria | `AperturaCierreCajas`, `AbrirCajaFisica` | `POST /cajas-fisicas/{id}/abrir` | `apertura_desglose`, `nota_apertura` |
+| Iniciar turno (vendedor) | Solo se ofrecen las cajas abiertas; si no hay ninguna: «El encargado todavía no abre la caja». En restaurante la caja sale de la máquina elegida (solo máquinas de una caja abierta). El turno no lleva plata. Una máquina la comparten hasta 3 personas | `InicioDeTurno`, `ElegirMaquina` | `POST /cajas` | `caja_fisica_id`, `pos_machine_id` |
+| Turno propio del dueño/encargado (al paso) | Si vende en un local al paso, Venta directa le ofrece iniciar su turno sobre una caja abierta, y después «Terminar mi turno» | `IniciarMiTurno`, `MiTurnoDeVenta` | `POST /cajas`, `POST /cajas/{id}/terminar-turno` | — |
+| Retiro o ingreso del cajón | «⋯» de una caja abierta → retiro o ingreso. Siempre en efectivo. La caja no tiene gastos: salen del fondo de emergencia | `MovimientoCajaFisica` | `POST /cajas-fisicas/{id}/movimientos` | tipo, monto, nota |
+| Cerrar caja — paso 1, Revisar | No cierra nada. Muestra, en orden: pedidos que quedarán «no cobrados» (no impiden contar), si hay un cobro con tarjeta en curso (hay que esperar) y los empleados en turno (se les termina el turno y se cierra su sesión, sin reasignar). Si el turno abierto es de quien cierra, se termina con «Terminar mi turno» | `CerrarCajaFisica` | `GET /cajas-fisicas/{id}/cierre`, `POST /cajas/{id}/forzar-termino` (`para_cerrar_la_caja`), `POST /cajas/{id}/terminar-turno` | `puede_contar` |
+| Cerrar caja — paso 2, Contar | Cuenta a ciegas billetes y monedas; el backend calcula lo esperado y la diferencia. Si no cuadra pide nota. Si algo cambió desde la revisión (409), vuelve a revisar | `CerrarCajaFisica`, `ConteoEfectivo` | `POST /cajas-fisicas/{id}/cerrar` | `cierre_desglose`, `nota_cierre` |
+| Historial | Historial → «Apertura de caja»: cada apertura y cierre, con fondo, quién abrió y cerró, lo contado y «Ver turnos» | `RegistroAperturas`, `HistorialAperturas`, `TurnosDeLaApertura` | `GET /cajas-fisicas/{id}/aperturas`, `GET /cajas-fisicas/aperturas/{id}/resumen` | — |
+| Resumen del día | En Administración → Ventas: suma de las aperturas de hoy de todas las cajas | `ResumenDelDiaCajas` | resumen de cada apertura | fondo, ventas por medio, ingresos, retiros, esperado, contado, diferencia |
 
 ---
 
@@ -87,11 +133,14 @@ flowchart TD
 
 | Error | Causa | Qué ve el usuario | Cómo responde el sistema |
 |---|---|---|---|
-| Empleado intenta crear una caja | Rol `Empleado` no tiene permiso para abrir cajas | Error de permiso | 403 — solo Admin/Owner/Superadmin pueden crear |
-| Admin de otro local/negocio | Intenta crear una caja para un local que no es el suyo | Error de permiso | 403 |
-| Cajero inexistente | El `cashier_user_id` no existe | Error al crear | 404 |
-| Cerrar una caja ya cerrada | (solo alcanzable vía API directa, no hay UI) | — | 400 "La caja ya está cerrada" |
-| Reabrir una caja cerrada | (solo alcanzable vía API directa) | — | 400 "No se puede reabrir una caja cerrada" |
+| Segundo turno el mismo día | Quien abre ya tiene un turno abierto hoy en esa caja física | «Ya tienes un turno abierto hoy en esa caja física. Ciérralo antes de abrir otro.» | 409 |
+| Vendedor intenta cerrar | Solo el encargado, el dueño o el superadmin cierran (`puedeCerrarCaja`) | «Solo el administrador del local o el dueño cierran la caja. Termina tu turno y avísales.» | 403 |
+| Encargado de restaurante intenta vender | En restaurante los pedidos los abre el mesero con su turno | «En un restaurante los pedidos los abre el mesero con su turno: el encargado no abre pedidos.» | 403 |
+| Terminar turno con pedidos abiertos | El vendedor tiene mesas o pedidos sin cerrar | El motivo del backend | 409 |
+| Forzar término sin destino | El turno tiene mesas abiertas y no se eligió a quién pasarlas | Se pide elegir un empleado con turno hoy | 409 |
+| Cierre sin nota | Lo contado no coincide con lo esperado | Se enfoca la nota sin perder lo escrito | 400 (turno) / 422 (caja física) |
+| Apertura de caja física sin nota | El fondo contado no coincide con el último cierre | Se pide la nota | 422 |
+| Vendedor sin caja abierta (bandera encendida) | Nadie abrió todavía una caja física | «El encargado todavía no abre la caja» | No se ofrece iniciar turno |
 
 ---
 
@@ -99,22 +148,30 @@ flowchart TD
 
 | Actividad BPMN | Componente técnico | API / Evento | Datos involucrados |
 |---|---|---|---|
-| Crear Caja (apertura) | `NuevaCajaModal` → `createCajaV2` | `POST /cajas` | `local_id`, `cashier_user_id`, `monto_apertura` |
-| Operar caja (ventas) | flujo de venta completo | `PATCH /orders/{id}` | `movimientos_caja` |
-| Cerrar caja (no expuesto en UI) | `CajaService.update` | `PATCH /cajas/{id}` `status=closed` | `status`, `closed_at` |
-| Resumen/arqueo (no expuesto en UI) | `CajaService.get_resumen` | `GET /cajas/{id}/resumen` | `total_ingresos`, `total_esperado`, `por_metodo` |
+| Abrir turno de caja (bandera apagada) | `NuevaCajaModal` → `createCaja` → `createCajaV2` | `POST /cajas` | `caja_fisica_id`, `cashier_user_id`, `monto_apertura` |
+| Iniciar turno del vendedor | `InicioDeTurno` → `createCajaV2` | `POST /cajas` | `monto_apertura: 0`, `pos_machine_id` |
+| Abrir caja física (bandera encendida) | `AbrirCajaFisica` → `abrirCajaFisica` | `POST /cajas-fisicas/{id}/abrir` | `apertura_desglose`, `nota_apertura` |
+| Movimiento del turno | `RegistrarMovimientoCaja` | `POST /cajas/{id}/movimientos` | tipo, monto |
+| Movimiento del cajón | `MovimientoCajaFisica` | `POST /cajas-fisicas/{id}/movimientos` | tipo, monto |
+| Terminar turno | `terminarTurno` | `POST /cajas/{id}/terminar-turno` | — |
+| Forzar término | `forzarTermino` | `POST /cajas/{id}/forzar-termino` | `motivo`, `reasignar_a_user_id`, `para_cerrar_la_caja` |
+| Cerrar turno (bandera apagada) | `CerrarTurno` → `closeCaja` | `PATCH /cajas/{id}` | `status=closed`, `monto_cierre_declarado`, `nota_cierre` |
+| Revisar y cerrar caja física | `CerrarCajaFisica` → `revisarCierreCajaFisica`, `cerrarCajaFisica` | `GET /cajas-fisicas/{id}/cierre`, `POST /cajas-fisicas/{id}/cerrar` | `puede_contar`, `cierre_desglose`, `nota_cierre` |
 
 ---
 
 ## 6. Brechas funcionales conocidas
 
-- [ ] **6.1 — No existe forma de cerrar una caja desde la aplicación.** El backend soporta la transición `OPEN → CLOSED` (`PATCH /cajas/{id}`) y un endpoint de resumen/arqueo completo (`GET /cajas/{id}/resumen`, con `total_esperado` vs `total_ingresos` desglosado por método de pago) — pero el frontend nunca llama a ninguno de los dos. No hay botón "Cerrar caja" en ninguna pantalla. **Implicación práctica:** las cajas quedan abiertas indefinidamente; no hay proceso de arqueo de turno en el producto actual. Esta es la brecha más importante de todo este documento — priorizarla si se retoma este flujo.
-- [ ] **6.2 — Un cajero no puede autoabrirse una caja.** Solo Admin/Owner/Superadmin pueden crear una caja (`_require_open_access` bloquea `EMPLEADO`); el cajero solo opera una caja que alguien más le asignó. Documentado acá porque no es obvio mirando la pantalla del POS — vale la pena confirmarlo con el equipo si es el comportamiento deseado.
+- [x] ~~**6.1 — No existe forma de cerrar una caja desde la aplicación.**~~ Resuelta: con la bandera apagada se cierra cada turno con arqueo (`CerrarTurno`); con la bandera encendida se cierra la caja física en dos pasos (`CerrarCajaFisica`).
+- [x] ~~**6.2 — Un cajero no puede autoabrirse una caja.**~~ Ya no aplica: el vendedor inicia su propio turno al entrar al punto de venta. Lo que sigue sin poder hacer es **cerrar** la caja.
+- [ ] **6.3 — «La caja física manda» está apagada en producción.** El build de deploy (`Dockerfile`, `.github/workflows/deploy.yml`) no pasa `VITE_CAJA_FISICA_MANDA`, así que el flujo de §3.2 solo se ve en local (`VITE_CAJA_FISICA_MANDA=true`). Encenderla requiere también el interruptor `CAJA_FISICA_MANDA` del backend.
 
 ---
 
 ## 7. Referencias de archivo
 
-- `src/components/administrative/*` (modal "Nueva Caja", pestaña Caja Virtual dentro de `AdministrativeModule.jsx`).
-- `src/lib/administrativeApi.js` (`createCaja` → `createCajaV2`), `src/lib/salesApi.js` (`createCajaV2`, `listCajas`, `getActiveCaja`), `src/hooks/useCajaActiva.js`.
-- Backend (`Gestflow-Backend-V2`): `app/api/routes/cajas.py`, `app/services/cajas.py`, `app/schemas/sales.py` (`CajaCreate`, `CajaUpdate`, `CajaResumenOut`).
+- `src/components/AdministrativeModule.jsx` (sección «Caja y turnos»: `NuevaCajaModal`, `FlujoCajaContent`, detalle del turno; `ResumenDelDiaVentas` en Ventas).
+- `src/components/turno/*` (`InicioDeTurno`, `ElegirMaquina`, `TurnoVendedorBarra`, `CerrarTurno`, `ResumenCierre`, `ConteoEfectivo`, `TrabajadoresSinTerminar`, `SupervisionTurno`, `ForzarTerminoForm`, `RegistrarMovimientoCaja`, `MisTurnos`).
+- `src/components/caja/*` (caja física: `AperturaCierreCajas`, `AbrirCajaFisica`, `CerrarCajaFisica`, `MovimientoCajaFisica`, `RegistroAperturas`, `ResumenDelDiaCajas`, `IniciarMiTurno`, `MiTurnoDeVenta`, `MaquinasDeLasCajas`).
+- `src/lib/salesApi.js` (`createCajaV2`, `terminarTurno`, `closeCaja`, `getCajaResumen`, `getResumenDiario`), `src/lib/cajaFisica.js`, `src/lib/supervision.js`, `src/lib/movimientosCaja.js`, `src/lib/rolesCaja.js`, `src/lib/v2Features.js`.
+- Backend (`Gestflow-Backend-V2`): `app/api/routes/cajas.py`, `app/services/cajas.py`.

@@ -1,9 +1,11 @@
 # Manual — Recursos Humanos (RRHH)
 
-> **Última actualización:** 2026-09-03 — MrCasuela
+> **Última actualización:** 2026-12-27 — MrCasuela (aviso de módulo apagado)
 > (actualizar esta línea cada vez que se edite el documento)
 
-> **A quién sirve:** módulo por local, ruta `/local/:localId/rrhh`. Accesible para Superadmin, Owner, Admin de local y también para workers (Empleado/Cajero) — pero **lo que cada rol puede hacer varía mucho** (ver más abajo, es la parte más importante de este manual).
+> **🔴 Módulo apagado.** Desde el 2026-10-04, RRHH está apagado por decisión de producto, no por falta de backend: bandera `hrModule: false` en `src/lib/v2Features.js`. Ningún rol tiene «RRHH» en el menú (`AppShell.jsx`, ítem `hr-hub`) y la ruta `/local/:localId/rrhh` no existe: quien llega por una dirección guardada cae en el inicio de su rol. El código de `src/components/hr/` se conserva. Para retomarlo basta poner la bandera en `true`: el ítem (dueño y encargado; el trabajador nunca lo ve) y la ruta reaparecen. Lo que sigue describe el módulo tal como funciona con la bandera encendida.
+
+> **A quién sirve:** módulo por local, ruta `/local/:localId/rrhh`. Accesible para Superadmin, Owner y Admin de local. Los workers (Empleado/Cajero) no tienen el ítem en el menú ni la ruta en su árbol de rutas (`WorkerRoutes`), aunque el componente sí contempla su caso (lo que se describe abajo para workers aplica solo si se les abre el acceso). **Lo que cada rol puede hacer varía mucho** (ver más abajo, es la parte más importante de este manual).
 >
 > Backend: **Gestflow-Backend-V2**. Endpoints en `app/api/routes/employees.py`, `shifts.py`, `leave_requests.py`.
 
