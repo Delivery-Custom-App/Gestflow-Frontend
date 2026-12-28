@@ -1,7 +1,7 @@
 /**
  * Regla de una contraseña nueva (auditoría S-04). Es la misma que aplica el backend en
  * `POST /auth/change-password` (`validar_clave_nueva`): así la persona ve qué falta antes de
- * enviarla, en vez del 422 del servidor.
+ * enviarla, en vez del 422 del servidor. También la exige `POST /users` al crear una cuenta.
  */
 export const CLAVE_MINIMO = 8
 
@@ -21,4 +21,16 @@ export function problemaDeClave(nueva, actual) {
   if (!/\p{L}/u.test(clave) || !/\d/.test(clave)) return 'La contraseña nueva debe tener al menos una letra y un número'
   if (CLAVES_COMUNES.has(clave.trim().toLowerCase())) return 'Esa contraseña es demasiado común: elige otra'
   return null
+}
+
+/**
+ * Clave al azar que cumple la regla: siempre lleva al menos una letra y un número. Si el sorteo no los
+ * trae, se sortea entera de nuevo (12 caracteres salían sin números cerca de 1 de cada 5 veces).
+ */
+export function claveAlAzar(alfabeto, largo = 12) {
+  for (;;) {
+    const valores = crypto.getRandomValues(new Uint32Array(largo))
+    const clave = Array.from(valores, (v) => alfabeto[v % alfabeto.length]).join('')
+    if (!problemaDeClave(clave)) return clave
+  }
 }

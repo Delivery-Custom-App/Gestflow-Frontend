@@ -83,7 +83,7 @@ describe('TenantDetailPage · usuarios de la franquicia (#134)', () => {
     await user.selectOptions(rol, 'ADMIN_NEGOCIO')
     await user.type(screen.getByLabelText(/^Nombre/, { selector: '#u-name' }), 'Pedro')
     await user.type(screen.getByLabelText(/^Correo/), 'pedro@sushi.cl')
-    await user.type(screen.getByLabelText(/^Contraseña/), 'clave-segura')
+    await user.type(screen.getByLabelText(/^Contraseña/), 'clave-segura-26')
     await user.click(screen.getByRole('button', { name: 'Crear usuario' }))
 
     await waitFor(() => expect(api.createUser).toHaveBeenCalledWith(expect.objectContaining({

@@ -12,7 +12,7 @@ const original = { ...V2_FEATURES }
 afterEach(() => Object.assign(V2_FEATURES, original))
 
 const VALIDO = {
-  nombre: 'Juan', apellido: 'Pérez', rut: '', email: 'juan@demo.cl', password: '12345678', role: 'EMPLEADO', local_id: 'loc-1',
+  nombre: 'Juan', apellido: 'Pérez', rut: '', email: 'juan@demo.cl', password: 'Temporal2026', role: 'EMPLEADO', local_id: 'loc-1',
 }
 
 describe('quién crea usuarios y con qué roles', () => {
@@ -67,7 +67,13 @@ describe('validarAlta', () => {
 
   it('la contraseña exige 8 caracteres, como el backend', () => {
     expect(validarAlta({ ...VALIDO, password: '1234567' })).toBe('La contraseña debe tener al menos 8 caracteres.')
-    expect(validarAlta({ ...VALIDO, password: '12345678' })).toBeNull()
+    expect(validarAlta({ ...VALIDO, password: 'clave-17' })).toBeNull()
+  })
+
+  it('la contraseña escrita a mano lleva letra y número, como el backend', () => {
+    expect(validarAlta({ ...VALIDO, password: 'soloLetrasAqui' })).toMatch(/una letra y un número/)
+    expect(validarAlta({ ...VALIDO, password: '9876543219' })).toMatch(/una letra y un número/)
+    expect(validarAlta({ ...VALIDO, password: 'password123' })).toMatch(/demasiado común/)
   })
 
   it('un encargado o un vendedor necesitan su local; un dueño no', () => {
