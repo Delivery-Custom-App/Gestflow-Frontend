@@ -11,7 +11,7 @@ import { normalizeRoleKey } from '../auth/roleLabel'
 import { SALES_MODEL, normalizeSalesModel } from './salesModel'
 
 const CIERRAN = new Set(['ADMIN', 'ADMINNEGOCIO', 'SUPERADMIN'])
-const CONECTAN_MP = new Set(['ADMINNEGOCIO', 'SUPERADMIN'])
+const CONECTAN_MP = new Set(['ADMINNEGOCIO'])
 
 /** ¿Puede cerrar o modificar un turno de caja? */
 export function puedeCerrarCaja(userRole) {
@@ -38,7 +38,8 @@ export function puedeConectarMercadoPago(userRole) {
 }
 
 /** Aviso para quien no puede conectar la cuenta de MercadoPago. */
-export const MENSAJE_SOLO_DUENO_CONECTA_MP = 'La cuenta de MercadoPago la conecta el dueño del negocio.'
+export const MENSAJE_SOLO_DUENO_CONECTA_MP = 'La cuenta de MercadoPago la conecta el dueño del negocio, en Máquinas POS.'
+export const MENSAJE_NEGOCIO_SIN_CUENTA_MP = 'El negocio todavía no tiene una cuenta de MercadoPago conectada.'
 
 /** Texto para un 403 al cerrar la caja. */
 export const MENSAJE_SOLO_ADMIN_CIERRA = 'Solo el administrador del local o el dueño cierran la caja. Termina tu turno y avísales.'

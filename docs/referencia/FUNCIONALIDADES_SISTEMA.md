@@ -90,7 +90,7 @@ Ver el proceso completo en [`../proceso/PROCESO_VENTA.md`](../proceso/PROCESO_VE
 
 ### 4.3 Configurar POS
 
-- Conectar la cuenta de MercadoPago (solo el dueño) y administrar los lectores del local
+- Administrar los lectores del local. La cuenta de MercadoPago es del negocio: el dueño la conecta o desconecta en «Máquinas POS»
 
 ---
 

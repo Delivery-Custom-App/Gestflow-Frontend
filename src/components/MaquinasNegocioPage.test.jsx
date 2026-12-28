@@ -9,8 +9,8 @@ import { V2_FEATURES } from '../lib/v2Features'
 
 vi.mock('../lib/apiClient', () => ({ apiRequest: vi.fn() }))
 vi.mock('../hooks/useLocals', () => ({ useLocals: () => ({ locales: LOCALES }) }))
-vi.mock('./pos/MPConfigDrawer', () => ({
-  default: ({ open, localId }) => (open ? <div role="dialog" aria-label="Configurar POS">drawer del local {localId}</div> : null),
+vi.mock('./pos/CuentaMercadoPagoDrawer', () => ({
+  default: ({ open, cantidadLocales }) => (open ? <div role="dialog" aria-label="Cuenta de Mercado Pago">cuenta para {cantidadLocales} locales</div> : null),
 }))
 vi.mock('../lib/administrativeApi', () => ({ listarCajasFisicas: vi.fn(() => Promise.resolve([{ id: 'cf-9', name: 'Caja mostrador' }])) }))
 
@@ -42,17 +42,17 @@ describe('lib/maquinasNegocio', () => {
 })
 
 describe('MaquinasNegocioPage', () => {
-  it('con la cuenta sin conectar ofrece conectarla: elige el local y abre la configuración de ese local', async () => {
+  it('la cuenta es del negocio: se conecta sin elegir un local, aunque tenga varios', async () => {
     const user = userEvent.setup()
     apiRequest.mockImplementation(async (path) => (path === '/pos-machines/negocio'
       ? { ...RESPUESTA, mercadopago_conectado: false, registradas: [], aviso: 'Conecta tu cuenta de Mercado Pago para ver las máquinas de la cuenta' }
       : {}))
     render(<MaquinasNegocioPage />)
     const boton = await screen.findByRole('button', { name: /Conectar Mercado Pago/ })
-    expect(boton).toBeDisabled()
-    await user.selectOptions(screen.getByLabelText('Local de la cuenta'), 'l2')
+    expect(screen.queryByLabelText('Local de la cuenta')).not.toBeInTheDocument()
+    expect(screen.getByText(/Es una sola para todos tus locales/)).toBeInTheDocument()
     await user.click(boton)
-    expect(await screen.findByRole('dialog', { name: 'Configurar POS' })).toHaveTextContent('drawer del local l2')
+    expect(await screen.findByRole('dialog', { name: 'Cuenta de Mercado Pago' })).toHaveTextContent('cuenta para 2 locales')
   })
 
   it('lista las máquinas por local con caja, proveedor, terminal y ocupación, y las sin registrar', async () => {

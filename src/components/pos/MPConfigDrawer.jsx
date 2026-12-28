@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
   CreditCard, Trash2, RefreshCw, X,
   ChevronDown, ChevronUp, Wifi,
-  CheckCircle2, Link2, Settings2,
+  CheckCircle2, Settings2,
 } from 'lucide-react'
 import { apiRequest } from '../../lib/apiClient'
 import { ayudaDelModo, cambiarModoLector, listarLectores } from '../../lib/lectoresApi'
 import { isV2FeatureEnabled } from '../../lib/v2Features'
 import { useAuth } from '../../context/AuthContext'
-import { MENSAJE_SOLO_DUENO_CONECTA_MP, puedeConectarMercadoPago } from '../../lib/rolesCaja'
+import { MENSAJE_NEGOCIO_SIN_CUENTA_MP, MENSAJE_SOLO_DUENO_CONECTA_MP, puedeConectarMercadoPago } from '../../lib/rolesCaja'
 import { toast } from 'sonner'
-import { avisoDeMercadoPago, origenesConfiables } from '../../lib/avisoMercadoPago'
 
 const EMPTY_MANUAL = { mp_pos_id: '', name: '' }
 const MP_POS_WEBHOOKS = isV2FeatureEnabled('mpPosWebhooks')
@@ -28,19 +28,16 @@ function displayMachineId(device) {
   return device?.machine_id || pointMachineId(device?.id || device?.mp_pos_id)
 }
 
+/**
+ * Lectores de tarjeta de UN local. La cuenta de Mercado Pago es del negocio: aquí solo
+ * se ve si está conectada; se conecta y desconecta en Máquinas POS (CuentaMercadoPagoDrawer).
+ */
 export default function MPConfigDrawer({ localId, onClose, open = true }) {
   const { userRole } = useAuth()
+  const navigate = useNavigate()
   const puedeConectar = puedeConectarMercadoPago(userRole)
 
-  // ── Credentials ──────────────────────────────────────────────────────────
-  const [mpStatus, setMpStatus]           = useState(undefined) // undefined = cargando
-  const [tokenInput, setTokenInput]       = useState('')
-  const [savingCred, setSavingCred]       = useState(false)
-
-  // ── OAuth ─────────────────────────────────────────────────────────────────
-  const [oauthConnecting, setOauthConnecting] = useState(false)
-  const oauthPopupRef = useRef(null)
-  const oauthCleanupRef = useRef(null)
+  const [mpStatus, setMpStatus] = useState(undefined) // undefined = cargando
 
   // ── Devices ───────────────────────────────────────────────────────────────
   const [registered, setRegistered]   = useState([])
@@ -83,129 +80,13 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
     }
   }, [localId])
 
-  const cancelOAuthListeners = useCallback(() => {
-    if (oauthCleanupRef.current) {
-      oauthCleanupRef.current()
-      oauthCleanupRef.current = null
-    }
-  }, [])
-
   useEffect(() => {
     let stale = false
     if (open) fetchAll(() => stale)
     return () => {
       stale = true
-      cancelOAuthListeners()
     }
-  }, [open, fetchAll, cancelOAuthListeners])
-
-  // ── OAuth handlers ────────────────────────────────────────────────────────
-
-  async function handleOAuthConnect() {
-    if (!localId || oauthConnecting) return
-    if (mpStatus?.oauth_available !== true) {
-      setShowManual(true)
-      return
-    }
-    cancelOAuthListeners()
-
-    let authorizationUrl = ''
-    try {
-      const { authorization_url } = await apiRequest('/mp-oauth/exchange', {
-        method: 'POST',
-        body: { local_id: localId },
-      })
-      authorizationUrl = authorization_url
-    } catch (err) {
-      if (err.status === 401) {
-        toast.error('Tu sesión expiró. Vuelve a iniciar sesión para conectar MercadoPago.')
-      } else {
-        toast.error('No se pudo iniciar la conexión con MercadoPago: ' + err.message)
-      }
-      return
-    }
-    const popup = window.open(authorizationUrl, 'mp_oauth', 'width=660,height=730,left=200,top=80,toolbar=no,menubar=no,scrollbars=yes')
-
-    if (!popup) {
-      toast.error('No se pudo abrir la ventana. Permití ventanas emergentes para este sitio.')
-      return
-    }
-
-    oauthPopupRef.current = popup
-    setOauthConnecting(true)
-
-    // #171: solo el aviso de esta ventana y de la API o el front.
-    const origenes = origenesConfiables()
-    function onMessage(e) {
-      const tipo = avisoDeMercadoPago(e, popup, origenes)
-      if (tipo === 'mp_oauth_success') finish(true)
-      else if (tipo === 'mp_oauth_error') finish(false)
-    }
-
-    function finish(success) {
-      window.removeEventListener('message', onMessage)
-      clearInterval(pollInterval)
-      setOauthConnecting(false)
-      oauthCleanupRef.current = null
-      if (success) {
-        toast.success('¡Cuenta MercadoPago conectada!')
-        fetchAll()
-      } else {
-        toast.error('No se pudo conectar la cuenta. Intenta de nuevo.')
-      }
-    }
-
-    // Poll for popup closure in case user closes without completing
-    const pollInterval = setInterval(() => {
-      if (popup.closed) {
-        window.removeEventListener('message', onMessage)
-        clearInterval(pollInterval)
-        setOauthConnecting(false)
-        oauthCleanupRef.current = null
-      }
-    }, 800)
-
-    window.addEventListener('message', onMessage)
-
-    oauthCleanupRef.current = () => {
-      window.removeEventListener('message', onMessage)
-      clearInterval(pollInterval)
-    }
-  }
-
-  // ── Manual token handlers ─────────────────────────────────────────────────
-  async function handleSaveToken(e) {
-    e.preventDefault()
-    if (!tokenInput.trim()) { toast.error('Ingresa el token'); return }
-    setSavingCred(true)
-    try {
-      await apiRequest(`/locals/${localId}/mp-settings`, {
-        method: 'PUT',
-        body: { access_token: tokenInput.trim() },
-      })
-      toast.success('Cuenta conectada')
-      setTokenInput('')
-      setShowManual(false)
-      const updated = await apiRequest(`/locals/${localId}/mp-settings`)
-      setMpStatus(updated)
-    } catch (err) {
-      toast.error('No se pudo guardar: ' + err.message)
-    } finally {
-      setSavingCred(false)
-    }
-  }
-
-  async function handleRemoveToken() {
-    if (!confirm('¿Desconectar la cuenta de MercadoPago de este local?')) return
-    try {
-      await apiRequest(`/locals/${localId}/mp-settings`, { method: 'DELETE' })
-      toast.success('Cuenta desconectada')
-      setMpStatus({ configured: false, preview: null })
-      setDiscovered(null)
-    } catch (err) {
-      toast.error('No se pudo desconectar: ' + err.message)
-    }
-  }
+  }, [open, fetchAll])
 
   // ── Discover handler ──────────────────────────────────────────────────────
   async function handleDiscover() {
@@ -359,60 +240,26 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
           <section className="space-y-3">
             {loading ? (
               <div className="h-16 rounded-lg bg-[hsl(var(--muted)/0.4)] animate-pulse" />
+            ) : mpStatus === null ? (
+              <p role="alert" className="text-sm text-center text-[hsl(var(--muted-foreground))]">No se pudo consultar la cuenta. Cierra y vuelve a intentar.</p>
             ) : connected ? (
-              /* ── Cuenta conectada ── */
-              <div className="flex items-center justify-between p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+              <div className="flex items-center gap-2.5 p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                <div>
                   <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Cuenta conectada</p>
+                  <p className="text-xs text-emerald-800 dark:text-emerald-300">Es la cuenta del negocio, la misma para todos sus locales.</p>
                 </div>
-                {puedeConectar && <button
-                  onClick={handleRemoveToken}
-                  className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Desconectar
-                </button>}
-              </div>
-            ) : !puedeConectar ? (
-              /* ── Sin cuenta, y quien mira no la puede conectar ── */
-              <div className="text-center py-2">
-                <p className="text-sm text-[hsl(var(--foreground))] font-medium">Este local no tiene una cuenta de MercadoPago</p>
-                <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">{MENSAJE_SOLO_DUENO_CONECTA_MP}</p>
               </div>
             ) : (
-              /* ── Sin cuenta ── */
-              <div className="space-y-3">
-                <div className="text-center py-2">
-                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">Conecta tu cuenta de MercadoPago</p>
+              <div className="space-y-3 text-center py-2">
+                <div>
+                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">{MENSAJE_NEGOCIO_SIN_CUENTA_MP}</p>
                   <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
-                    Necesario para usar lectores de tarjeta físicos en este local.
+                    {puedeConectar ? 'Conéctala una vez en Máquinas POS y sirve para todos tus locales.' : MENSAJE_SOLO_DUENO_CONECTA_MP}
                   </p>
                 </div>
-
-                {/* OAuth — primary action */}
-                <button
-                  onClick={handleOAuthConnect}
-                  disabled={oauthConnecting || mpStatus?.oauth_available !== true}
-                  className="w-full flex items-center justify-center gap-2.5 h-11 rounded-xl font-semibold text-sm text-white bg-[#009ee3] hover:bg-[#0082c0] disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
-                >
-                  {oauthConnecting ? (
-                    <>
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                      Esperando autorización...
-                    </>
-                  ) : (
-                    <>
-                      <Link2 className="h-4 w-4" />
-                      Conectar con MercadoPago
-                    </>
-                  )}
-                </button>
-
-                {mpStatus?.oauth_available !== true && (
-                  <p className="text-xs text-center text-[hsl(var(--muted-foreground))]">
-                    La conexión rápida no está disponible ahora. Usa la opción avanzada más abajo.
-                  </p>
+                {puedeConectar && (
+                  <Button type="button" onClick={() => navigate('/maquinas')}>Ir a Máquinas POS</Button>
                 )}
               </div>
             )}
@@ -566,10 +413,8 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
             </>
           )}
 
-          <div className="border-t border-[hsl(var(--border))]" />
-
           {/* ── OPCIONES AVANZADAS ── */}
-          <section>
+          {connected && <section className="border-t border-[hsl(var(--border))] pt-6">
             <button
               onClick={() => setShowManual(v => !v)}
               className="flex items-center gap-2 text-xs text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
@@ -581,27 +426,6 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
 
             {showManual && (
               <div className="mt-3 space-y-4 bg-[hsl(var(--muted)/0.3)] rounded-xl p-4 border border-[hsl(var(--border))]">
-                {!connected && puedeConectar && (
-                  <form onSubmit={handleSaveToken} className="space-y-2">
-                    <p className="text-xs font-medium text-[hsl(var(--foreground))]">Conectar con un token</p>
-                    <label htmlFor="mp-config-token" className="sr-only">Token de acceso de MercadoPago</label>
-                    <input id="mp-config-token"
-                      type="password"
-                      value={tokenInput}
-                      onChange={e => setTokenInput(e.target.value)}
-                      placeholder="Pega el token aquí"
-                      className="w-full h-9 border border-[hsl(var(--border))] rounded-md px-3 text-sm bg-[hsl(var(--card))] focus:outline-none focus:ring-2 focus:ring-blue-400/40"
-                      autoComplete="off"
-                    />
-                    <div className="flex justify-end">
-                      <Button type="submit" size="sm" disabled={savingCred}>
-                        {savingCred ? 'Guardando...' : 'Conectar'}
-                      </Button>
-                    </div>
-                  </form>
-                )}
-
-                {connected && (
                   <form onSubmit={handleManualAdd} className="space-y-2">
                     <p className="text-xs font-medium text-[hsl(var(--foreground))]">Agregar lector por ID</p>
                     <label htmlFor="mp-config-lector-id" className="sr-only">ID del lector</label>
@@ -627,10 +451,9 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                       </Button>
                     </div>
                   </form>
-                )}
               </div>
             )}
-          </section>
+          </section>}
         </div>
 
         {/* Footer */}

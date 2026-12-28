@@ -7,7 +7,7 @@ describe('rolesCaja', () => {
   it('conectan la cuenta de MercadoPago el dueño y el superadmin; el encargado y el vendedor no (#151)', () => {
     expect(puedeConectarMercadoPago('Admin Negocio')).toBe(true)
     expect(puedeConectarMercadoPago('ADMIN_NEGOCIO')).toBe(true)
-    expect(puedeConectarMercadoPago('Superadmin')).toBe(true)
+    expect(puedeConectarMercadoPago('Superadmin')).toBe(false)
     expect(puedeConectarMercadoPago('Admin')).toBe(false)
     expect(puedeConectarMercadoPago('Empleado')).toBe(false)
     expect(puedeConectarMercadoPago(null)).toBe(false)

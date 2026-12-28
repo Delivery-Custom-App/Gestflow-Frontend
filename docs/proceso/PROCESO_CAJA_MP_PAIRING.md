@@ -17,7 +17,7 @@ Vincular una **caja física** de un local (el puesto permanente donde está la t
 
 | Actor | Rol |
 |---|---|
-| **Dueño (Admin Negocio) / Encargado (Admin)** | Ejecutan la vinculación desde el módulo Administrativo. **Solo el dueño (y el superadmin) puede conectar la cuenta de MercadoPago** del negocio (#151, `puedeConectarMercadoPago` en `src/lib/rolesCaja.js`): si falta la cuenta, el encargado ve «La cuenta de MercadoPago la conecta el dueño del negocio.» en vez del botón. Con la cuenta ya conectada, el encargado sí vincula cajas y administra los lectores de su local. |
+| **Dueño (Admin Negocio) / Encargado (Admin)** | Ejecutan la vinculación desde el módulo Administrativo. **Solo el dueño puede conectar la cuenta de MercadoPago** del negocio, en Máquinas POS (#151, `puedeConectarMercadoPago` en `src/lib/rolesCaja.js`): si falta la cuenta, el encargado ve «La cuenta de MercadoPago la conecta el dueño del negocio, en Máquinas POS.» en vez del botón. Con la cuenta ya conectada, el encargado sí vincula cajas y administra los lectores de su local. |
 | **Sistema Web** | `Gestflow-Frontend` — modal de vinculación. |
 | **Backend V2** | Orquesta la conversación con la API de MercadoPago. |
 | **MercadoPago** | Plataforma externa — dueña de las Cajas/POS registrados en la cuenta del negocio. |
@@ -25,7 +25,7 @@ Vincular una **caja física** de un local (el puesto permanente donde está la t
 ### 1.3 Precondiciones
 
 - La caja física ya existe (se crea en Administración → Caja y turnos — ver [`PROCESO_CAJA_APERTURA_CIERRE.md`](PROCESO_CAJA_APERTURA_CIERRE.md)).
-- El negocio tiene una cuenta de MercadoPago conectada (OAuth). La conecta el dueño desde «Configurar POS» (`MPConfigDrawer`, en el punto de venta o en Máquinas POS). Si falta, el modal pasa al paso `needs_account`: al dueño le ofrece «Conectar cuenta de MercadoPago»; al encargado le dice que la conecta el dueño.
+- El negocio tiene una cuenta de MercadoPago conectada (OAuth). Es una sola para todos sus locales y la conecta el dueño, solo desde Máquinas POS (`CuentaMercadoPagoDrawer`). Si falta, el modal pasa al paso `needs_account`: al dueño le ofrece «Ir a Máquinas POS»; al encargado le dice que la conecta el dueño.
 
 ### 1.4 Resultado esperado
 
@@ -33,7 +33,7 @@ La caja física queda con `pairing_status = paired` y un `terminal_id` asociado 
 
 ### 1.5 Alcance y fuera de alcance
 
-Dentro: los caminos de vinculación (crear caja nueva en MP, usar POS existente, resolver falta de dirección, falta de cuenta). Fuera: el detalle de la conexión OAuth de la cuenta MercadoPago del negocio (`MPConfigDrawer`), la asignación de máquinas a cajas, cobro en sí (cubierto en `PROCESO_VENTA.md`).
+Dentro: los caminos de vinculación (crear caja nueva en MP, usar POS existente, resolver falta de dirección, falta de cuenta). Fuera: el detalle de la conexión OAuth de la cuenta MercadoPago del negocio (`CuentaMercadoPagoDrawer`), la asignación de máquinas a cajas, cobro en sí (cubierto en `PROCESO_VENTA.md`).
 
 ---
 
@@ -108,7 +108,7 @@ flowchart TD
 | Falta dirección del local | MercadoPago rechaza el provisioning porque el local no tiene dirección cargada | Formulario de dirección | Pide completar y reintenta el provisioning automáticamente al guardar |
 | Sin POS disponibles | La cuenta MP no tiene POS sin asignar | "No encontramos POS sin asignar... conectá la cuenta o creá una Caja nueva" | Sugiere el otro camino |
 | Verificación sin éxito | El operador todavía no eligió esta Caja en la terminal física | "Todavía no detectamos la terminal. Verificá que hayas elegido esta Caja en la terminal y volvé a intentar." | Se queda en `awaiting_pairing`, permite reintentar verificar |
-| Falta la cuenta de MercadoPago | El negocio no tiene cuenta conectada | Dueño: «Conectar cuenta de MercadoPago». Encargado: «La cuenta de MercadoPago la conecta el dueño del negocio.» | Paso `needs_account`, con «Volver» |
+| Falta la cuenta de MercadoPago | El negocio no tiene cuenta conectada | Dueño: «Ir a Máquinas POS». Encargado: «La cuenta de MercadoPago la conecta el dueño del negocio, en Máquinas POS.» | Paso `needs_account`, con «Volver» |
 | Error genérico de API (provisioning, asignación, verificación) | Fallo de red o de MercadoPago | Mensaje de error + botón "Reintentar" | Vuelve a `choose_method` |
 
 ---
@@ -136,5 +136,6 @@ flowchart TD
 - `src/components/pos/CajaMpPairingModal.jsx` — modal completo, máquina de estados.
 - `src/lib/administrativeApi.js` — `provisionCajaFisicaMp`, `verifyCajaFisicaMpPairing`, `putLocalMpLocation`, `getAvailableMpPos`, `assignExistingMpPos`.
 - `src/lib/rolesCaja.js` — `puedeConectarMercadoPago`, `MENSAJE_SOLO_DUENO_CONECTA_MP`.
-- `src/components/pos/MPConfigDrawer.jsx` — conexión de la cuenta (OAuth o token) y lectores del local.
+- `src/components/pos/CuentaMercadoPagoDrawer.jsx` — cuenta del negocio (OAuth o token), solo desde Máquinas POS.
+- `src/components/pos/MPConfigDrawer.jsx` — lectores del local y estado de la cuenta.
 - Backend (`Gestflow-Backend-V2`): rutas `/cajas-fisicas/{id}/mp/*`, `/locals/{id}/mp/*`, `/locals/{id}/mp-location`.

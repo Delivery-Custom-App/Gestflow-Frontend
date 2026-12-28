@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
 import {
   provisionCajaFisicaMp,
   verifyCajaFisicaMpPairing,
@@ -6,17 +7,17 @@ import {
   getAvailableMpPos,
   assignExistingMpPos,
 } from '../../lib/administrativeApi'
-import MPConfigDrawer from './MPConfigDrawer'
 import { useAuth } from '../../context/AuthContext'
-import { MENSAJE_SOLO_DUENO_CONECTA_MP, puedeConectarMercadoPago } from '../../lib/rolesCaja'
+import { MENSAJE_NEGOCIO_SIN_CUENTA_MP, MENSAJE_SOLO_DUENO_CONECTA_MP, puedeConectarMercadoPago } from '../../lib/rolesCaja'
 
-/** El backend responde 400 si la cuenta MercadoPago del local todavía no está conectada (su mensaje viene en vos). */
+/** El backend responde 400 si la cuenta MercadoPago del negocio todavía no está conectada (su mensaje viene en vos). */
 const faltaCuentaMp = (msg) => /conect\S*\s+la\s+cuenta\s+mercado\s?pago/i.test(msg || '')
 
 // step machine: 'choose_method' | 'loading_available' | 'choose_existing' | 'provisioning'
 //             | 'needs_account' | 'needs_location' | 'awaiting_pairing' | 'verifying' | 'paired' | 'error'
 export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }) {
   const { userRole } = useAuth()
+  const navigate = useNavigate()
   const puedeConectar = puedeConectarMercadoPago(userRole)
   const [step, setStep]           = useState('choose_method')
   const [error, setError]         = useState(null)
@@ -26,7 +27,6 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
   const [location, setLocation]   = useState({ street_name: '', city_name: '', state_name: '', latitude: '', longitude: '' })
   const [availablePos, setAvailablePos] = useState([])
   const [assigning, setAssigning] = useState(false)
-  const [conectandoCuenta, setConectandoCuenta] = useState(false)
 
   const handleProvision = async () => {
     setStep('provisioning')
@@ -190,8 +190,7 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
             <div className="space-y-3">
               {availablePos.length === 0 ? (
                 <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                  No encontramos POS sin asignar en tu cuenta. Conecta la cuenta MercadoPago del local
-                  o crea una Caja nueva.
+                  No encontramos POS sin asignar en la cuenta del negocio. Vuelve y crea una Caja nueva.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -233,15 +232,15 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
               {puedeConectar ? (
                 <>
                   <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                    Este local todavía no tiene una cuenta de MercadoPago conectada. Conéctala y vuelve a intentar.
+                    {MENSAJE_NEGOCIO_SIN_CUENTA_MP} Conéctala en Máquinas POS y vuelve a intentar.
                   </p>
-                  <button type="button" onClick={() => setConectandoCuenta(true)} className="w-full py-2.5 rounded-xl bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] text-sm font-semibold hover:opacity-90 transition-opacity">
-                    Conectar cuenta de MercadoPago
+                  <button type="button" onClick={() => navigate('/maquinas')} className="w-full py-2.5 rounded-xl bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] text-sm font-semibold hover:opacity-90 transition-opacity">
+                    Ir a Máquinas POS
                   </button>
                 </>
               ) : (
                 <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                  Este local todavía no tiene una cuenta de MercadoPago conectada. {MENSAJE_SOLO_DUENO_CONECTA_MP}
+                  {MENSAJE_NEGOCIO_SIN_CUENTA_MP} {MENSAJE_SOLO_DUENO_CONECTA_MP}
                 </p>
               )}
               <button type="button" onClick={() => setStep('choose_method')} className="w-full py-2 rounded-lg border border-[hsl(var(--border))] text-sm text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] transition-colors">
@@ -337,12 +336,6 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
           )}
         </div>
       </div>
-
-      <MPConfigDrawer
-        open={conectandoCuenta}
-        localId={localId}
-        onClose={() => { setConectandoCuenta(false); setStep('choose_method') }}
-      />
     </div>
   )
 }
