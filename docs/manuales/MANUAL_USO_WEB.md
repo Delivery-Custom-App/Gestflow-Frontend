@@ -122,7 +122,7 @@ En «Usuarios» se ve a la gente de todos tus locales: nombre, correo, rol, loca
 - registras una máquina: local, caja física y nombre (por ejemplo, «Point barra»);
 - la mueves a otro local;
 - ves las terminales que Mercado Pago tiene en tu cuenta pero GestFlow todavía no registró («Sin registrar»);
-- conectas la **cuenta de Mercado Pago**, eligiendo el «Local de la cuenta».
+- conectas o desconectas la **cuenta de Mercado Pago**. Es una sola para todos tus locales y se administra solo aquí. Si la desconectas, ningún local puede cobrar con las máquinas Point hasta que conectes una cuenta y vuelvas a vincular cada caja.
 
 **Solo el dueño conecta la cuenta de Mercado Pago**, porque cobra para todo el negocio. El encargado sí administra los lectores de su local, con el botón «POS» de la pantalla de mesas o «Configurar POS» en venta directa.
 

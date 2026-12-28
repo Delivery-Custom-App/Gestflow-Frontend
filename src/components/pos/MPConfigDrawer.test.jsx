@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import MPConfigDrawer from './MPConfigDrawer'
 import { AuthProvider } from '../../context/AuthContext'
 import { apiRequest } from '../../lib/apiClient'
@@ -27,7 +28,12 @@ const LECTORES = [
 
 const montar = (userRole = 'Admin Negocio') => render(
   <AuthProvider user={{ id: 'u1' }} userRole={userRole} logout={() => {}}>
-    <MPConfigDrawer localId="loc-1" onClose={() => {}} />
+    <MemoryRouter>
+      <Routes>
+        <Route path="/" element={<MPConfigDrawer localId="loc-1" onClose={() => {}} />} />
+        <Route path="/maquinas" element={<p>pantalla de Máquinas POS</p>} />
+      </Routes>
+    </MemoryRouter>
   </AuthProvider>,
 )
 
@@ -76,7 +82,7 @@ describe('MPConfigDrawer — lectores del local', () => {
   })
 })
 
-describe('MPConfigDrawer — quién conecta la cuenta (#151)', () => {
+describe('MPConfigDrawer — la cuenta es del negocio y se administra en Máquinas POS', () => {
   const conCuenta = (configured) => apiRequest.mockImplementation((ruta) => {
     if (String(ruta).includes('mp-settings')) return Promise.resolve({ configured, oauth_available: true })
     return Promise.resolve([])
@@ -87,36 +93,36 @@ describe('MPConfigDrawer — quién conecta la cuenta (#151)', () => {
     listarLectores.mockResolvedValue([])
   })
 
-  it('el dueño ve «Conectar con MercadoPago» y, en avanzadas, «Conectar con un token»', async () => {
+  it('sin cuenta, al dueño lo lleva a Máquinas POS y no la conecta desde el local', async () => {
     conCuenta(false)
     const user = userEvent.setup()
     montar('Admin Negocio')
-    expect(await screen.findByRole('button', { name: /Conectar con MercadoPago/ })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: /Opciones avanzadas/ }))
-    expect(screen.getByText('Conectar con un token')).toBeInTheDocument()
+    expect(await screen.findByText(/El negocio todavía no tiene una cuenta/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Conectar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Opciones avanzadas/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ir a Máquinas POS' }))
+    expect(screen.getByText('pantalla de Máquinas POS')).toBeInTheDocument()
   })
 
-  it('el encargado no ve cómo conectar la cuenta: ve que la conecta el dueño', async () => {
+  it('sin cuenta, al encargado le dice que la conecta el dueño', async () => {
     conCuenta(false)
-    const user = userEvent.setup()
     montar('Admin')
     expect(await screen.findByText(/la conecta el dueño del negocio/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Conectar con MercadoPago/ })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Opciones avanzadas/ }))
-    expect(screen.queryByText('Conectar con un token')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ir a Máquinas POS' })).not.toBeInTheDocument()
   })
 
-  it('con la cuenta conectada, el encargado no puede desconectarla pero sí ve los lectores', async () => {
+  it.each(['Admin', 'Admin Negocio'])('con cuenta, %s administra los lectores pero no la desconecta desde el local', async (rol) => {
     conCuenta(true)
-    montar('Admin')
+    montar(rol)
     expect(await screen.findByText('Cuenta conectada')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Desconectar/ })).not.toBeInTheDocument()
     expect(screen.getByText('Lectores de tarjeta')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Desconectar/ })).not.toBeInTheDocument()
   })
 
-  it('con la cuenta conectada, el dueño puede desconectarla', async () => {
-    conCuenta(true)
+  it('si no se pudo consultar, no afirma que falta la cuenta', async () => {
+    apiRequest.mockRejectedValue(new Error('500'))
     montar('Admin Negocio')
-    expect(await screen.findByRole('button', { name: /Desconectar/ })).toBeInTheDocument()
+    expect(await screen.findByText(/No se pudo consultar la cuenta/)).toBeInTheDocument()
+    expect(screen.queryByText(/todavía no tiene una cuenta/)).not.toBeInTheDocument()
   })
 })

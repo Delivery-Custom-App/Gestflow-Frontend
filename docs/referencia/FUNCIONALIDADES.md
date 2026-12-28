@@ -86,7 +86,7 @@ Menú «Inventario», en una sola sección con tres partes:
 ### 8. Máquinas POS y MercadoPago
 
 - **Máquinas POS** (solo el dueño): máquinas agrupadas por local con su caja física, proveedor, terminal y ocupación; terminales que MercadoPago ve y AUNARO no («Sin registrar»), registrarlas en un local y moverlas de local.
-- **Configurar POS**: conectar la cuenta de MercadoPago (OAuth o token; **solo el dueño**) y administrar los lectores del local.
+- **Configurar POS**: administrar los lectores del local y ver si el negocio tiene la cuenta de MercadoPago conectada. La cuenta es una sola por negocio y se conecta (OAuth o token) y desconecta solo en **Máquinas POS**, que ve el dueño.
 - **Vincular una caja física con MercadoPago Point** (ver [`../proceso/PROCESO_CAJA_MP_PAIRING.md`](../proceso/PROCESO_CAJA_MP_PAIRING.md)).
 
 ---

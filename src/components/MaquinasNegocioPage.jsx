@@ -11,7 +11,7 @@ import {
   agruparPorLocal, listarMaquinasDelNegocio, mensajeMaquinas, moverMaquina, registrarTerminal, textoOcupacion,
 } from '../lib/maquinasNegocio'
 import { PROVEEDOR_LABEL } from '../lib/maquinasCobro'
-import MPConfigDrawer from './pos/MPConfigDrawer'
+import CuentaMercadoPagoDrawer from './pos/CuentaMercadoPagoDrawer'
 
 const CAMPO = 'w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 py-2 text-sm'
 
@@ -109,9 +109,9 @@ export default function MaquinasNegocioPage() {
   const [registrando, setRegistrando] = useState(null)
   const [version, setVersion] = useState(0)
   const { locales } = useLocals()
-  const [localMp, setLocalMp] = useState('')
   const [configurandoMp, setConfigurandoMp] = useState(false)
-  const localMpEfectivo = localMp || (locales.length === 1 ? String(locales[0].id) : '')
+  // La cuenta es del negocio: el backend pide un local solo para saber de qué negocio es.
+  const localMp = locales.length > 0 ? String(locales[0].id) : ''
 
   useEffect(() => {
     let ignore = false
@@ -145,21 +145,13 @@ export default function MaquinasNegocioPage() {
             <p className="text-sm font-bold text-[hsl(var(--foreground))]">Cuenta de Mercado Pago</p>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               {datos.mercadopago_conectado === false
-                ? 'Todavía no hay una cuenta conectada. Conéctala desde el local que la usa.'
-                : 'Conecta, cambia o desconecta la cuenta de un local.'}
+                ? 'Todavía no hay una cuenta conectada. Es una sola para todos tus locales.'
+                : 'Una sola cuenta para todos tus locales.'}
+              {!localMp && ' Para conectarla, primero crea un local.'}
             </p>
           </div>
-          {locales.length > 1 && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mp-local">Local de la cuenta</Label>
-              <select id="mp-local" value={localMp} onChange={(e) => setLocalMp(e.target.value)} className={CAMPO}>
-                <option value="">Elige un local</option>
-                {locales.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </div>
-          )}
-          <Button type="button" disabled={!localMpEfectivo} onClick={() => setConfigurandoMp(true)}>
-            <CreditCard size={14} /> {datos.mercadopago_conectado === false ? 'Conectar Mercado Pago' : 'Configurar Mercado Pago'}
+          <Button type="button" disabled={!localMp} onClick={() => setConfigurandoMp(true)}>
+            <CreditCard size={14} /> {datos.mercadopago_conectado === false ? 'Conectar Mercado Pago' : 'Administrar cuenta'}
           </Button>
         </div>
       )}
@@ -240,10 +232,11 @@ export default function MaquinasNegocioPage() {
         />
       )}
 
-      {isV2FeatureEnabled('mpConfig') && localMpEfectivo && (
-        <MPConfigDrawer
+      {isV2FeatureEnabled('mpConfig') && localMp && (
+        <CuentaMercadoPagoDrawer
           open={configurandoMp}
-          localId={localMpEfectivo}
+          localId={localMp}
+          cantidadLocales={locales.length}
           onClose={() => { setConfigurandoMp(false); recargar() }}
         />
       )}
