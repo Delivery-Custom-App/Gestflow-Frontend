@@ -34,7 +34,7 @@ describe('UserManagementPage', () => {
     await user.type(screen.getByLabelText('Nombre'), 'Ana')
     await user.type(screen.getByLabelText('Apellido'), 'Rojas')
     await user.type(screen.getByLabelText('Correo'), 'ana@demo.cl')
-    await user.type(screen.getByLabelText('Contraseña'), 'clave-segura')
+    await user.type(screen.getByLabelText('Contraseña'), 'clave-segura-26')
     await user.selectOptions(screen.getByLabelText('Local asignado'), 'loc-1')
     expect(screen.getByText(/deberá cambiar la contraseña/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Crear usuario' }))

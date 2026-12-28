@@ -1,11 +1,13 @@
 # CI/CD — Frontend
 
+> **Última actualización:** 2026-12-28 — MrCasuela (CI también en los PR a `Develop` y lint completo bloqueante, auditoría A-03 / #189)
+
 Pipeline en [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml). Corre en GitHub Actions.
 
 ## Resumen del flujo
 
 ```
-PR/push → job "test" (lint diff + tests + cobertura + build)
+PR/push → job "test" (lint completo + tests + cobertura + build)
                 │
                 ▼ (solo si pasa, y solo en push/dispatch sobre main)
           job "deploy" (Tailscale + SSH a aunaro → docker compose rebuild del frontend)
@@ -13,17 +15,16 @@ PR/push → job "test" (lint diff + tests + cobertura + build)
 
 ## Disparadores (`on:`)
 
-- `pull_request` hacia `main` → corre el job `test` (gate del PR).
+- `pull_request` hacia `main` o `Develop` → corre el job `test` (gate del PR). Los PR a `Develop` se revisan desde la auditoría A-03 (#189); antes solo se revisaban los PR a `main`.
 - `push` a `main` → corre `test` y, si pasa, `deploy`.
 - `workflow_dispatch` → permite relanzar el pipeline a mano desde la pestaña Actions (útil para reintentar un deploy sin hacer un commit nuevo).
 
 ## Job `test`
 
 1. `npm ci`
-2. **Lint de archivos modificados (bloqueante)**: calcula el diff contra la base del PR (o el commit anterior en push) y corre `eslint` solo sobre los `.js`/`.jsx` tocados. Si el PR toca un archivo con errores de lint, el pipeline falla.
-3. **Lint completo (informativo)**: corre `npm run lint` sobre todo el repo con `continue-on-error: true`. No bloquea nada — es un radar de la deuda de lint que todavía existe en archivos no tocados.
-4. **Tests con cobertura**: `npx vitest run --coverage`. Falla si la cobertura cae bajo los umbrales definidos en `vitest.config.js` (`lines: 40`, `branches: 35`).
-5. **Build**: `npm run build`, para detectar errores de build antes de llegar a producción.
+2. **Lint (bloqueante)**: `npm run lint` sobre todo el repo. El repo está en 0 errores, así que cualquier error nuevo, en cualquier archivo, hace fallar el pipeline.
+3. **Tests con cobertura**: `npx vitest run --coverage`. Falla si la cobertura cae bajo los umbrales definidos en `vitest.config.js` (`lines: 40`, `branches: 35`).
+4. **Build**: `npm run build`, para detectar errores de build antes de llegar a producción.
 
 ## Job `deploy`
 
@@ -53,44 +54,41 @@ Configurada a nivel de repo (GitHub → Settings → Branches), no en el workflo
 
 | Decisión | Motivo |
 |---|---|
-| Lint bloqueante solo en archivos tocados por el PR, no en todo el repo | Al momento de activar esta regla (2026-09-22) había **102 errores** de lint preexistentes en el repo. Bloquear todo el repo de una habría roto el pipeline para cualquier PR sin relación con esa deuda. Se migra gradualmente: cada archivo que alguien toca queda limpio, sin frenar el resto del trabajo. |
+| Lint completo bloqueante (desde #189) | Entre el 2026-09-22 y el #189 el lint solo bloqueaba los `.js`/`.jsx` que tocaba el PR, y el lint completo corría como informativo: al activar la regla había **102 errores** preexistentes y bloquear todo el repo habría frenado cualquier PR. Esa deuda se fue limpiando hasta llegar a 0 errores; desde ahí el lint completo bloquea (auditoría A-03), para que no vuelva a crecer. |
 | Umbral de cobertura en 40% líneas / 35% branches | La cobertura real al momento de configurar esto era ~45%/38%. El piso se puso levemente por debajo de la base real para no romper el pipeline el mismo día, pero sí evitar que la cobertura empeore con código nuevo sin tests. Se puede subir el umbral progresivamente a medida que se agregan tests. |
-| Lint completo se corre igual, pero no bloqueante | Sirve como visibilidad de la deuda total (queda en el log de cada run) sin frenar PRs que no la tocan. |
 | Branch protection con 1 aprobación + check `test` obligatorio | Antes no había ninguna regla — un PR podía mergearse a `main` aunque el check de tests estuviera en rojo. Ahora el merge queda bloqueado hasta que el pipeline pase y alguien más lo revise. |
 | `enforce_admins: true` | Para que la regla no tenga una puerta trasera — si un admin necesita saltarla en una emergencia, debe desactivar la protección explícitamente (visible en el audit log de GitHub), no simplemente ignorarla. |
 
 ## Pendiente (fuera de alcance de este cambio)
 
 - **Tests E2E** (Playwright/Cypress): no hay ningún framework instalado todavía. Se decidió dejarlo para una iteración siguiente porque es una integración nueva de mayor tamaño (instalar el framework, definir qué flujos cubrir — login, POS, inventario — y correrlos contra un build levantado en el runner), no un ajuste de configuración como el resto de estos cambios.
-- **Ambiente de staging para `Develop`**: hoy el pipeline solo reacciona a `main`. No hay deploy automático para la rama de desarrollo.
-- **Deuda de lint preexistente**: quedan ~94 errores en archivos no tocados por este cambio. Se irán limpiando a medida que cada PR toque esos archivos (por el gate de "solo archivos modificados").
-  - Nota: durante esta auditoría se encontró un bug real (no solo lint) en `src/hooks/useAlerts.js` — `openSSE` se referencia a sí misma antes de estar declarada dentro de su propio `useCallback`, lo que puede afectar el reintento de la conexión SSE de alertas. Quedó como tarea separada, no se corrigió en este cambio de CI/CD.
+- **Ambiente de staging para `Develop`**: los PR a `Develop` corren el job `test`, pero el deploy solo reacciona a `main`. No hay deploy automático para la rama de desarrollo.
 
 ## Guía de uso para desarrollo
 
 ### Si vas a tocar `package.json`/`package-lock.json` (agregar o actualizar una dependencia)
 
-Usá **npm 10.9.2** localmente antes de commitear el lockfile — es la versión fijada en el workflow (steps "Fijar versión de npm"), independiente de la versión de npm que trae Node 22 en el runner de GitHub Actions. `npm ci` es estricto entre versiones de npm para paquetes opcionales por plataforma (ej. `@emnapi/*`, usados por lightningcss/Tailwind): un lockfile escrito con una versión de npm distinta puede fallar en CI con `Missing: X from lock file` aunque el lockfile sea perfectamente válido y funcione en tu máquina. Esto ya pasó una vez (2026-09-22, ver PR #50) al generar el lockfile con npm 11.
+Usa **npm 10.9.2** localmente antes de commitear el lockfile — es la versión fijada en el workflow (steps "Fijar versión de npm"), independiente de la versión de npm que trae Node 22 en el runner de GitHub Actions. `npm ci` es estricto entre versiones de npm para paquetes opcionales por plataforma (ej. `@emnapi/*`, usados por lightningcss/Tailwind): un lockfile escrito con una versión de npm distinta puede fallar en CI con `Missing: X from lock file` aunque el lockfile sea perfectamente válido y funcione en tu máquina. Esto ya pasó una vez (2026-09-22, ver PR #50) al generar el lockfile con npm 11.
 
 Para verificar antes de subir:
 ```bash
-npm install -g npm@10.9.2   # una vez, o usá nvm/corepack para alternar
+npm install -g npm@10.9.2   # una vez, o usa nvm/corepack para alternar
 rm -rf node_modules
 npm ci                      # debe terminar sin errores, igual que en CI
 ```
 
 ### Si tu PR falla en el check `test`
 
-1. **Falla el step "Lint de archivos modificados"**: corré `npx eslint <archivo>` localmente sobre los archivos que tocaste y corregí los errores. No podés mergear con este check en rojo.
+1. **Falla el step "Lint"**: corre `npm run lint` localmente y corrige los errores. Como el repo está en 0 errores, lo que aparezca lo introdujo tu PR. No puedes mergear con este check en rojo.
 2. **Falla "Run tests (con cobertura)"**:
    - Si es un test roto: `npx vitest run` localmente para reproducir y arreglarlo.
-   - Si es el umbral de cobertura: agregá tests para el código nuevo que agregaste. Corré `npm run test:coverage` localmente para ver el detalle por archivo.
+   - Si es el umbral de cobertura: agrega tests para el código nuevo que agregaste. Corre `npm run test:coverage` localmente para ver el detalle por archivo.
 3. **Falla "Build"**: `npm run build` localmente reproduce el error (típicamente un import roto o un error de sintaxis que vitest no detecta).
 
 ### Cómo mergear a `main`
 
-1. Abrí un PR contra `main`. El check `test` corre automático.
-2. Esperá a que el check esté en verde **y** consigas 1 aprobación de otro colaborador — GitHub no deja mergear sin ambas cosas.
+1. Abre un PR de `Develop` contra `main` (los PR de features y fixes van a `Develop`, no a `main`). El check `test` corre automático.
+2. Espera a que el check esté en verde **y** consigas 1 aprobación de otro colaborador — GitHub no deja mergear sin ambas cosas.
 3. Al mergear (o hacer push directo a `main`, si tuvieras permiso para saltarte el PR), se dispara el job `deploy` automáticamente. No hay que hacer nada manual.
 
 ### Relanzar un deploy sin hacer un commit nuevo

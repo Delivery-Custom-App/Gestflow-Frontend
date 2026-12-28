@@ -2,9 +2,29 @@
 
 **Fecha:** 2026-09-24
 **Referencia:** hallazgo #4 de `AUDITORIA_OWASP_2026-09-13.md` (A05:2021, Media) y ticket `[Seguridad] Sin cabeceras de seguridad` en `TAREAS_SECURITY_2026-09-16.md`.
-**Estado:** propuesta lista, **pendiente de aplicar en servidor** (fuera de este repo) — requiere acceso SSH a `root@100.89.15.17`.
+**Estado:** ✅ **aplicada en el repo** con la auditoría S-06 (#189). La configuración de nginx ya vive en este repo y viaja en la imagen Docker del frontend; la propuesta original de abajo se conserva como referencia histórica.
 
-## Por qué esto no vive en el repo
+> **Última actualización:** 2026-12-28 — MrCasuela (estado: aplicada en el repo con S-06, A-04 y E-05 / #189)
+
+## Cómo quedó aplicado (auditoría S-06, #189)
+
+- **Dónde vive:** `nginx/security-headers.conf` (las cabeceras) y `nginx.conf` (el server del contenedor). El [`Dockerfile`](../../Dockerfile) copia el snippet a `/etc/nginx/snippets/security-headers.conf`, así que cada deploy lo aplica solo; ya no hace falta tocar el servidor a mano.
+- **Dónde se incluye:** en `location /`, `location = /index.html` y `location /assets/`, porque en nginx un `location` con su propio `add_header` no hereda los de afuera. `/api/` **no** lo incluye: el backend manda sus propias cabeceras (`SecurityHeadersMiddleware`), como se decidió abajo.
+- **Cabeceras:**
+
+  | Cabecera | Valor |
+  |---|---|
+  | `X-Frame-Options` | `DENY` |
+  | `X-Content-Type-Options` | `nosniff` |
+  | `Referrer-Policy` | `strict-origin-when-cross-origin` |
+  | `Strict-Transport-Security` | `max-age=86400` (un día mientras se prueba; el comentario del snippet dice subirlo a un año, `31536000`, cuando lleve una semana estable) |
+  | `Content-Security-Policy` | solo `frame-ancestors 'none'` |
+
+- **La CSP completa no va en nginx:** sigue saliendo como `<meta>` en `index.html`, inyectada en el build por `cspPlugin()` de `vite.config.js` (con la huella del script inline calculada en el build, S-10). La cabecera de nginx solo agrega `frame-ancestors`, que el navegador ignora dentro de un `<meta>`. Por eso la CSP del bloque de abajo, con `style-src 'self'`, no se aplicó tal cual: la del build usa `style-src 'unsafe-inline'` (ver el comentario en `vite.config.js`).
+- **Además, en el mismo `nginx.conf`:** `client_max_body_size 6m` en `/api/`, porque las planillas pesan hasta 5 MB y el límite por defecto es 1 MB (A-04), y compresión gzip de JS, CSS, JSON y SVG (E-05).
+- **Prueba:** `src/test/nginxSeguridad.test.js` falla si un `location` que sirve archivos deja de incluir el snippet, si `/api/` lo incluye, si falta una de las 5 cabeceras, o si se pierden el límite de 6 MB o el gzip.
+
+## Por qué esto no vivía en el repo (situación al 2026-09-24, ya no vigente)
 
 No hay `vercel.json`/`netlify.toml`/`_headers`/config nginx en `Gestflow-Frontend`. El deploy real es `rsync dist/` vía SSH+Tailscale a un servidor propio (ver `docs/referencia/CI_CD.md`), sin CDN gestionado que agregue headers por detrás. Las cabeceras HTTP reales (`X-Frame-Options`, `Strict-Transport-Security`) no se pueden setear desde un meta tag en `index.html` — tienen que salir del servidor que sirve las respuestas.
 
@@ -76,6 +96,8 @@ server {
 Si Tailwind o algún componente inyecta `style=""` inline en runtime, este CSP puede romper estilos (`style-src 'self'` sin `'unsafe-inline'` los bloquea). No verificable desde este repo sin levantar el build en un browser real. **Recomendación:** desplegar primero con `Content-Security-Policy-Report-Only` (mismo valor, header distinto) una semana, revisar violaciones en devtools, recién después pasar el header a `Content-Security-Policy` (enforcing).
 
 ## Cómo verificar una vez aplicado
+
+> Hoy producción es `https://aunaro.mardev.cl` (ver `docs/referencia/CI_CD.md`); cambia el dominio en los `curl` de abajo. Con la configuración actual, en `/` debe aparecer `Content-Security-Policy: frame-ancestors 'none'`; la CSP completa está en el `<meta>` del HTML, no en la cabecera.
 
 ```bash
 curl -sI https://gestflow.mardev.cl/ | grep -iE "content-security|x-frame|strict-transport|x-content-type"

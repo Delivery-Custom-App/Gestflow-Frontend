@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { changeMyPassword } from '../lib/apiClient'
+import { CLAVE_MINIMO, problemaDeClave } from '../lib/reglaClave'
 import { useAuth } from '../context/AuthContext'
 
-const MINIMO = 8
 
 /**
  * Cambio de contraseña obligatorio (#29).
@@ -27,9 +27,9 @@ export default function CambioContrasenaObligatorio() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (!actual) { setError('Escribe la contraseña con la que entraste'); return }
-    if (nueva.length < MINIMO) { setError(`La contraseña nueva necesita al menos ${MINIMO} caracteres`); return }
+    const problema = problemaDeClave(nueva, actual)
+    if (problema) { setError(problema); return }
     if (nueva !== repetida) { setError('Las dos contraseñas nuevas no coinciden'); return }
-    if (nueva === actual) { setError('La contraseña nueva tiene que ser distinta de la actual'); return }
 
     setGuardando(true)
     setError('')
@@ -85,7 +85,7 @@ export default function CambioContrasenaObligatorio() {
             <Label htmlFor="pass-nueva">Contraseña nueva</Label>
             <Input id="pass-nueva" type="password" value={nueva} autoComplete="new-password"
               onChange={(e) => setNueva(e.target.value)} disabled={guardando} />
-            <p className="text-xs text-[hsl(var(--muted-foreground))]">Al menos {MINIMO} caracteres.</p>
+            <p className="text-xs text-[hsl(var(--muted-foreground))]">Al menos {CLAVE_MINIMO} caracteres, con una letra y un número.</p>
           </div>
 
           <div className="flex flex-col gap-1.5">

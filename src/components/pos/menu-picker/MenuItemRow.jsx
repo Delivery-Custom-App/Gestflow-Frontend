@@ -5,13 +5,14 @@ export default function MenuItemRow({ item, qty, onAdd, onRemove }) {
   return (
     <div
       className={cn(
-        'group flex min-h-[92px] items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-all',
+        'group flex min-h-[92px] flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-all',
         qty > 0
           ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 shadow-sm'
           : 'border-[hsl(var(--border))] bg-[hsl(var(--card))] hover:border-[hsl(var(--primary))]/50 hover:bg-[hsl(var(--accent))]'
       )}
     >
-      <div className="min-w-0 flex-1">
+      {/* min-w-[6rem]: en una tarjeta angosta los botones bajan de línea en vez de partir el nombre letra por letra. */}
+      <div className="min-w-[6rem] flex-1">
         <p className="text-base font-bold leading-tight text-[hsl(var(--foreground))] break-words">{item.name}</p>
         {item.description && <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))] line-clamp-2">{item.description}</p>}
         <p className="mt-2 text-lg font-black text-[hsl(var(--primary))]">${formatCLP(item.price || 0)}</p>

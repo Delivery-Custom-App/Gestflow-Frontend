@@ -72,3 +72,15 @@ describe('TablaTurnos', () => {
     expect(screen.getByText('Todavía no tienes turnos.')).toBeInTheDocument()
   })
 })
+
+describe('TablaTurnos · turno terminado (auditoría B-03)', () => {
+  it('un turno terminado que sigue esperando su caja se muestra «Terminado», no «Abierto»', () => {
+    render(<TablaTurnos turnos={[
+      { id: 't1', status: 'open', is_active: true, business_date: '2026-11-13', opened_at: '2026-11-13T12:00:00Z', turno_terminado_at: '2026-11-13T20:00:00Z' },
+      { id: 't2', status: 'open', is_active: true, business_date: '2026-11-13', opened_at: '2026-11-13T12:00:00Z', turno_terminado_at: null },
+    ]} />)
+    const estados = [...document.querySelectorAll('[data-estado]')].map((e) => e.getAttribute('data-estado'))
+    expect(estados).toEqual(['terminado', 'abierto'])
+    expect(screen.getByText('Terminado')).toBeInTheDocument()
+  })
+})

@@ -5,6 +5,7 @@
  */
 import { isSuperAdminRole, isAdminNegocioRole, normalizeRoleKey } from '../auth/roleLabel'
 import { isV2FeatureEnabled } from './v2Features'
+import { problemaDeClave } from './reglaClave'
 import { validateChileRutMessage, normalizeRutInput, formatRutForDisplay } from '../utils/chileRut'
 
 /** Mínimo que exige el backend (`UserCreate.password`, min_length=8). */
@@ -76,6 +77,8 @@ export function validarAlta(form) {
   if (String(form.password || '').length < LARGO_MINIMO_CONTRASENA) {
     return `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`
   }
+  const problemaClave = problemaDeClave(form.password)
+  if (problemaClave) return `${problemaClave}.`
   if (rolConLocal(form.role) && !form.local_id) return 'Selecciona el local al que pertenece este usuario.'
   return null
 }

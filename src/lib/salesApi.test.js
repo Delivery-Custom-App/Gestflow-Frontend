@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { apiRequest, getOptionalAuthContext } from './apiClient'
-import { addOrderItem, completeOrderCash, completeOrderMercadoPago, createCajaV2, createOrder, getActiveCaja, getBoleta, getMiTurnoDeHoy, listCajas, todayIso, closeCaja, terminarTurno, updateOrderFields } from './salesApi'
+import { addOrderItem, completeOrderCash, createCajaV2, createOrder, getActiveCaja, getBoleta, getMiTurnoDeHoy, listCajas, todayIso, closeCaja, terminarTurno, updateOrderFields } from './salesApi'
 
 vi.mock('./apiClient', () => ({
   apiRequest: vi.fn(),
@@ -48,6 +48,31 @@ describe('getActiveCaja — cierre de caja diario', () => {
 
   it('todayIso() refleja la fecha simulada', () => {
     expect(todayIso()).toBe('2026-09-01')
+  })
+
+  it('#141: un turno terminado no sirve para vender', async () => {
+    getOptionalAuthContext.mockResolvedValue({ user: { id: 'u2', role: 'ADMIN_NEGOCIO' } })
+    apiRequest.mockResolvedValue([
+      { id: 'caja-mia', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u2', turno_terminado_at: '2026-09-01T14:00:00Z' },
+    ])
+    expect(await getActiveCaja('local-1')).toBeNull()
+  })
+
+  it('#141: con la caja física mandando, el dueño sin turno propio no vende en el de otra persona', async () => {
+    const { V2_FEATURES } = await import('./v2Features')
+    V2_FEATURES.cajaFisicaManda = true
+    try {
+      getOptionalAuthContext.mockResolvedValue({ user: { id: 'u2', role: 'ADMIN_NEGOCIO' } })
+      apiRequest.mockResolvedValue([{ id: 'caja-otro', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u1' }])
+      expect(await getActiveCaja('local-1')).toBeNull()
+      apiRequest.mockResolvedValue([
+        { id: 'caja-otro', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u1' },
+        { id: 'caja-mia', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u2' },
+      ])
+      expect((await getActiveCaja('local-1'))?.id).toBe('caja-mia')
+    } finally {
+      V2_FEATURES.cajaFisicaManda = false
+    }
   })
 
   it('el vendedor sin turno propio no recibe el turno de otra persona', async () => {
@@ -118,50 +143,9 @@ describe('getMiTurnoDeHoy', () => {
   })
 })
 
-describe('completeOrderMercadoPago — cierre del cobro por checkout', () => {
+describe('getBoleta', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-  })
-
-  it('cierra la orden con PATCH y método de pago mercadopago', async () => {
-    apiRequest.mockResolvedValue({ id: 'ord-1', status: 'completed', payment_method: 'mercadopago' })
-
-    await completeOrderMercadoPago('ord-1')
-
-    expect(apiRequest).toHaveBeenCalledTimes(1)
-    expect(apiRequest).toHaveBeenCalledWith('/orders/ord-1', {
-      method: 'PATCH',
-      body: { status: 'completed', payment_method: 'mercadopago' },
-    })
-  })
-
-  it('en RESTAURANT camina los estados intermedios si la transición directa es inválida', async () => {
-    apiRequest
-      .mockRejectedValueOnce(new Error('400: transición inválida'))
-      .mockResolvedValue({ id: 'ord-2', status: 'completed', payment_method: 'mercadopago' })
-
-    await completeOrderMercadoPago('ord-2')
-
-    const estados = apiRequest.mock.calls.map(([, opts]) => opts.body.status)
-    expect(estados).toEqual(['completed', 'preparing', 'ready', 'completed'])
-  })
-
-  it('propaga cualquier otro error en vez de tragárselo', async () => {
-    apiRequest.mockRejectedValue(new Error('403: sin permisos'))
-
-    await expect(completeOrderMercadoPago('ord-3')).rejects.toThrow('403: sin permisos')
-    expect(apiRequest).toHaveBeenCalledTimes(1)
-  })
-
-  it('respeta created_at para las órdenes particionadas', async () => {
-    apiRequest.mockResolvedValue({ id: 'ord-4', status: 'completed' })
-
-    await completeOrderMercadoPago('ord-4', '2026-09-26T21:00:00Z')
-
-    expect(apiRequest).toHaveBeenCalledWith(
-      '/orders/ord-4?created_at=2026-09-26T21%3A00%3A00Z',
-      expect.objectContaining({ method: 'PATCH' }),
-    )
   })
 
   it('getBoleta pide el comprobante de la orden', async () => {
@@ -287,6 +271,67 @@ describe('createOrder — quién atiende la mesa', () => {
   it('una venta sin mesa no lleva mesero (el backend lo rechaza fuera de los locales con mesas)', async () => {
     await createOrder({ local_id: 'l1', caja_id: 'c1', source: 'mostrador' })
     expect(cuerpoDeLaOrden()).not.toHaveProperty('waiter_user_id')
+  })
+})
+
+describe('createOrder — sin caja con la caja física mandando (#167)', () => {
+  const MENSAJE_CAJA = /No hay caja abierta en este local\. Abre una caja antes de vender\./
+  let V2_FEATURES
+
+  beforeEach(async () => {
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-09-01T15:00:00'))
+    ;({ V2_FEATURES } = await import('./v2Features'))
+    V2_FEATURES.cajaFisicaManda = true
+    // El turno de hoy es del cajero: quien pide la orden no tiene uno propio.
+    apiRequest.mockResolvedValue([{ id: 'caja-cajero', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u-cajero' }])
+  })
+
+  afterEach(() => {
+    V2_FEATURES.cajaFisicaManda = false
+    vi.useRealTimers()
+  })
+
+  const pedirMesa = (role) => {
+    getOptionalAuthContext.mockResolvedValue({ user: { id: 'u-yo', role } })
+    return createOrder({ local_id: 'l1', mesa_id: 'm1', source: 'dine_in', guests: 2, items: [] })
+  }
+
+  it('el encargado de restaurante recibe la explicación (403), no «Abre una caja», y no se llama a /orders', async () => {
+    await expect(pedirMesa('ADMIN')).rejects.toMatchObject({
+      status: 403,
+      message: 'En un restaurante los pedidos los abre el mesero con su turno: el encargado no abre pedidos.',
+    })
+    expect(apiRequest).not.toHaveBeenCalledWith('/orders', expect.anything())
+  })
+
+  it('el vendedor sin turno propio sigue viendo que falta abrir una caja', async () => {
+    await expect(pedirMesa('EMPLEADO')).rejects.toThrow(MENSAJE_CAJA)
+  })
+
+  it('el dueño sin turno propio sigue viendo que falta abrir una caja (él sí vende)', async () => {
+    await expect(pedirMesa('ADMIN_NEGOCIO')).rejects.toThrow(MENSAJE_CAJA)
+  })
+
+  it('sin sesión se pide abrir una caja, como siempre', async () => {
+    getOptionalAuthContext.mockResolvedValue({ user: null })
+    await expect(createOrder({ local_id: 'l1', mesa_id: 'm1', items: [] })).rejects.toThrow(MENSAJE_CAJA)
+  })
+
+  it('una venta sin mesa (al paso) del administrador sigue pidiendo abrir una caja: ahí sí vende', async () => {
+    getOptionalAuthContext.mockResolvedValue({ user: { id: 'u-yo', role: 'ADMIN' } })
+    await expect(createOrder({ local_id: 'l1', source: 'mostrador', items: [] })).rejects.toThrow(MENSAJE_CAJA)
+  })
+
+  it('con turno propio el encargado no cae en la explicación: la orden sale al backend', async () => {
+    // El backend es quien responde 403 en ese caso; la librería no decide por él.
+    getOptionalAuthContext.mockResolvedValue({ user: { id: 'u-cajero', role: 'ADMIN' } })
+    apiRequest
+      .mockResolvedValueOnce([{ id: 'caja-cajero', status: 'open', business_date: '2026-09-01', cashier_user_id: 'u-cajero' }])
+      .mockResolvedValueOnce({ id: 'o-1', created_at: '2026-09-01T15:00:00Z' })
+    await createOrder({ local_id: 'l1', mesa_id: 'm1', source: 'dine_in', items: [] })
+    expect(apiRequest).toHaveBeenCalledWith('/orders', expect.objectContaining({ method: 'POST' }))
   })
 })
 

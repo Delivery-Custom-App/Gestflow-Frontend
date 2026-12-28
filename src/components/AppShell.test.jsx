@@ -13,6 +13,9 @@
  *
  * Inicio reemplaza a "Tus franquicias": es lo primero del menú del dueño y se
  * queda dentro de una franquicia para volver.
+ *
+ * Fuera de su local (Configuración) el vendedor no queda con el menú vacío: tiene
+ * «Mi punto de venta» para volver a vender sin la flecha del navegador.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, within } from '@testing-library/react'
@@ -29,12 +32,18 @@ const mockLocales = [
 const session = vi.hoisted(() => ({
   email: 'admin@demo.gestflow.dev',
   role: 'Admin Negocio',
+  assignedLocalId: undefined,
   locales: null,
   loading: false,
 }))
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { email: session.email, ...session.perfil }, userRole: session.role, logout: vi.fn() }),
+  useAuth: () => ({
+    user: { email: session.email, ...session.perfil },
+    userRole: session.role,
+    assignedLocalId: session.assignedLocalId,
+    logout: vi.fn(),
+  }),
 }))
 vi.mock('../hooks/useLocals', () => ({
   useLocals: () => ({ locales: session.locales ?? mockLocales, loading: session.loading }),
@@ -59,7 +68,7 @@ const original = { ...V2_FEATURES }
 afterEach(() => {
   Object.assign(V2_FEATURES, original)
   Object.assign(session, {
-    email: 'admin@demo.gestflow.dev', role: 'Admin Negocio', locales: null, loading: false, perfil: undefined,
+    email: 'admin@demo.gestflow.dev', role: 'Admin Negocio', assignedLocalId: undefined, locales: null, loading: false, perfil: undefined,
   })
 })
 
@@ -76,7 +85,7 @@ describe('AppShell — fondo de emergencia', () => {
     session.role = rol
     renderShell('loc-mesas', 'administrativo/fondo-emergencia')
     const item = screen.getByRole('button', { name: 'Fondo de emergencia' })
-    expect(item).toHaveClass('bg-[hsl(var(--accent))]')
+    expect(item).toHaveAttribute('aria-current', 'page')
   })
 
   it('el vendedor no lo ve aunque la bandera esté encendida', () => {
@@ -110,29 +119,37 @@ describe('AppShell — «no cobradas» según el local', () => {
   })
 })
 
+/** El acordeón Inventario tiene una sola entrada, «Inventario», y ya no Estado Inventario, Menú ni Control de stock. */
+function soloLaEntradaInventario() {
+  const region = screen.getByRole('region', { name: 'Inventario' })
+  const entradas = within(region).getAllByRole('button').map((b) => b.textContent.trim()).filter((t) => t === 'Inventario')
+  for (const name of ['Estado Inventario', 'Menú', 'Control de stock']) {
+    if (screen.queryByRole('button', { name })) return false
+  }
+  return entradas.length >= 1
+}
+
 describe('AppShell — menú de Inventario', () => {
   it('las banderas de proveedores y compras semanales están apagadas', () => {
     expect(V2_FEATURES.suppliers).toBe(false)
     expect(V2_FEATURES.weeklyPurchases).toBe(false)
   })
 
-  it('en un local con mesas ofrece tres entradas y no Proveedores, Pedidos ni Recetas', () => {
+  it('en un local con mesas ofrece una sola entrada y no Proveedores, Pedidos ni Recetas', () => {
     renderShell('loc-mesas')
 
-    for (const name of ['Estado Inventario', 'Menú', 'Control de stock']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    }
+    // #174: una sola entrada «Inventario»; Menú y Control de stock quedan adentro.
+    expect(soloLaEntradaInventario()).toBe(true)
     expect(screen.queryByRole('button', { name: 'Recetas' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Proveedores' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pedidos' })).not.toBeInTheDocument()
   })
 
-  it('en un local al paso conserva su recorte de tres entradas', () => {
+  it('en un local al paso también ofrece una sola entrada', () => {
     renderShell('loc-paso')
 
-    for (const name of ['Estado Inventario', 'Menú', 'Control de stock']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
-    }
+    // #174: una sola entrada «Inventario»; Menú y Control de stock quedan adentro.
+    expect(soloLaEntradaInventario()).toBe(true)
     expect(screen.queryByRole('button', { name: 'Recetas' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Proveedores' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pedidos' })).not.toBeInTheDocument()
@@ -185,7 +202,7 @@ describe('AppShell — menú del vendedor', () => {
       renderShell(local, ruta)
 
       await userEvent.setup().click(screen.getByRole('button', { name: 'Mis turnos' }))
-      expect(screen.getByRole('button', { name: 'Mis turnos' })).toHaveClass('bg-[hsl(var(--accent))]')
+      expect(screen.getByRole('button', { name: 'Mis turnos' })).toHaveAttribute('aria-current', 'page')
     },
   )
 
@@ -248,7 +265,7 @@ describe('AppShell — Cocina y Recetas apagadas', () => {
       cleanup()
 
       renderShell('loc-mesas', 'inventario')
-      expect(screen.getByRole('button', { name: 'Control de stock' })).toBeInTheDocument()
+      expect(soloLaEntradaInventario()).toBe(true)
       expect(screen.queryByRole('button', { name: 'Recetas' })).not.toBeInTheDocument()
     },
   )
@@ -450,6 +467,94 @@ describe('AppShell — Configuración junto al cambio de tema', () => {
   })
 })
 
+// Muestra a qué local llevó el menú: así la prueba ve que es el local asignado.
+function PuntoDeVentaDelLocal() {
+  const { localId } = useParams()
+  return <p>{`punto de venta de ${localId}`}</p>
+}
+
+function renderDesdeConfiguracion(path = '/configuracion') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/configuracion" element={<p>pantalla de configuración</p>} />
+          <Route path="/local/:localId/pos" element={<PuntoDeVentaDelLocal />} />
+          <Route path="/local/:localId/*" element={<p>contenido del local</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('AppShell — el vendedor vuelve a su punto de venta desde Configuración', () => {
+  const menu = () => within(screen.getByRole('navigation'))
+
+  afterEach(() => {
+    try { window.localStorage.removeItem('appSidebarCollapsed') } catch { /* sin storage */ }
+  })
+
+  it.each([['Empleado'], ['Cajero']])('el %s no queda con el menú vacío: tiene «Mi punto de venta» bajo Descubrir', (rol) => {
+    session.role = rol
+    session.assignedLocalId = 'loc-mesas'
+    renderDesdeConfiguracion()
+
+    expect(screen.getByText('Descubrir')).toBeInTheDocument()
+    expect(menu().getAllByRole('button')).toHaveLength(1)
+    expect(menu().getByRole('button', { name: 'Mi punto de venta' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('lo lleva al punto de venta de SU local, no al primero de la lista', async () => {
+    const user = userEvent.setup()
+    session.role = 'Empleado'
+    session.assignedLocalId = 'loc-paso'
+    renderDesdeConfiguracion()
+
+    await user.click(menu().getByRole('button', { name: 'Mi punto de venta' }))
+
+    expect(screen.getByText('punto de venta de loc-paso')).toBeInTheDocument()
+    expect(screen.queryByText('pantalla de configuración')).not.toBeInTheDocument()
+  })
+
+  it('dentro de su local no se duplica: ahí tiene su sección de venta', () => {
+    session.role = 'Empleado'
+    session.assignedLocalId = 'loc-mesas'
+    renderDesdeConfiguracion('/local/loc-mesas/pos')
+
+    expect(menu().queryByRole('button', { name: 'Mi punto de venta' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Descubrir')).not.toBeInTheDocument()
+    expect(menu().getByRole('button', { name: 'Gestión de Mesas' })).toBeInTheDocument()
+  })
+
+  it('sin local asignado no se ofrece un acceso que no lleva a ninguna parte', () => {
+    session.role = 'Empleado'
+    renderDesdeConfiguracion()
+
+    expect(menu().queryByRole('button', { name: 'Mi punto de venta' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Descubrir')).not.toBeInTheDocument()
+  })
+
+  it.each([['el dueño', 'Admin Negocio'], ['el encargado', 'Admin'], ['el superadmin', 'Superadmin']])(
+    '%s no lo recibe: es solo del vendedor',
+    (_quien, rol) => {
+      session.role = rol
+      session.assignedLocalId = 'loc-mesas'
+      renderDesdeConfiguracion()
+
+      expect(menu().queryByRole('button', { name: 'Mi punto de venta' })).not.toBeInTheDocument()
+    },
+  )
+
+  it('con el menú colapsado se sigue entendiendo qué es', () => {
+    window.localStorage.setItem('appSidebarCollapsed', '1')
+    session.role = 'Empleado'
+    session.assignedLocalId = 'loc-mesas'
+    renderDesdeConfiguracion()
+
+    expect(menu().getByRole('button', { name: 'Mi punto de venta' })).toHaveAttribute('title', 'Mi punto de venta')
+  })
+})
+
 // Muestra a qué local llevó el menú: así la prueba ve que es el mismo de la URL.
 function UsuariosDelLocal() {
   const { localId } = useParams()
@@ -514,5 +619,133 @@ describe('AppShell — Usuarios por rol', () => {
     renderConUsuarios('/local/loc-mesas/pos')
 
     expect(menu().queryByRole('button', { name: 'Usuarios' })).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * En el teléfono el menú lateral queda fuera de la pantalla: la hamburguesa de
+ * la barra superior lo abre encima del contenido, y se cierra con la X, con
+ * Escape, tocando el fondo o al ir a otra pantalla.
+ */
+describe('AppShell — auditoría F-01 y F-05', () => {
+  it('bajo 1024 px el menú lateral se abre encima, como en el teléfono', () => {
+    renderShell('loc-mesas')
+    const menu = document.getElementById('menu-lateral')
+    expect(menu).toHaveClass('lg:relative', 'lg:translate-x-0', '-translate-x-full')
+    expect(menu.className).not.toMatch(/(^| )md:/)
+  })
+
+  it('la lista del menú puede desplazarse sin que el pie la tape', () => {
+    renderShell('loc-mesas')
+    const nav = document.querySelector('#menu-lateral nav')
+    expect(nav).toHaveClass('flex-1', 'min-h-0', 'overflow-y-auto')
+  })
+})
+
+describe('AppShell — menú en el teléfono', () => {
+  const menuLateral = () => document.getElementById('menu-lateral')
+  const abierto = () => menuLateral().className.includes(' translate-x-0')
+
+  it('la hamburguesa está en la barra superior, solo en pantallas chicas, y abre el menú', async () => {
+    const user = userEvent.setup()
+    renderShell('loc-mesas')
+
+    const hamburguesa = screen.getByRole('button', { name: 'Abrir menú' })
+    // Auditoría F-01: también en tablet (bajo 1024 px), no solo en el teléfono.
+    expect(hamburguesa).toHaveClass('lg:hidden')
+    expect(hamburguesa).toHaveAttribute('aria-controls', 'menu-lateral')
+    expect(hamburguesa).toHaveAttribute('aria-expanded', 'false')
+    expect(abierto()).toBe(false)
+
+    await user.click(hamburguesa)
+
+    expect(hamburguesa).toHaveAttribute('aria-expanded', 'true')
+    expect(abierto()).toBe(true)
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Contraer menú' })).not.toBeInTheDocument()
+  })
+
+  it('abierto, se ve completo aunque en el escritorio esté colapsado', async () => {
+    window.localStorage.setItem('appSidebarCollapsed', '1')
+    const user = userEvent.setup()
+    renderShell('loc-mesas')
+    expect(screen.getByRole('button', { name: 'Expandir menú' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
+
+    expect(within(menuLateral()).getAllByText('AUNARO').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Expandir menú' })).not.toBeInTheDocument()
+    window.localStorage.removeItem('appSidebarCollapsed')
+  })
+
+  it('se cierra con la X', async () => {
+    const user = userEvent.setup()
+    renderShell('loc-mesas')
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar menú' }))
+
+    expect(abierto()).toBe(false)
+    expect(screen.getByRole('button', { name: 'Abrir menú' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('se cierra con Escape', async () => {
+    const user = userEvent.setup()
+    renderShell('loc-mesas')
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
+
+    await user.keyboard('{Escape}')
+
+    expect(abierto()).toBe(false)
+  })
+
+  it('se cierra al ir a otra pantalla desde el menú', async () => {
+    const user = userEvent.setup()
+    renderShell('loc-mesas')
+    await user.click(screen.getByRole('button', { name: 'Abrir menú' }))
+
+    await user.click(within(screen.getByRole('navigation')).getByRole('button', { name: /Dashboard/ }))
+
+    expect(abierto()).toBe(false)
+  })
+})
+
+/**
+ * Menú lateral ordenado por secciones (opción A): cada sección del local es una
+ * tarjeta con borde, sus pantallas cuelgan de una línea guía, y la sección y la
+ * pantalla activas se marcan en ámbar.
+ */
+describe('AppShell — secciones del menú en tarjeta', () => {
+  it('agrupa las secciones del local bajo «Gestión del local», cada una en su tarjeta con borde', () => {
+    renderShell('loc-mesas')
+    const nav = screen.getByRole('navigation')
+
+    expect(within(nav).getByText('Gestión del local')).toBeInTheDocument()
+    const inventario = within(nav).getByRole('region', { name: 'Inventario' })
+    expect(inventario).toHaveClass('rounded-xl', 'border')
+    expect(within(nav).getByRole('region', { name: 'Administración' })).toHaveClass('rounded-xl', 'border')
+  })
+
+  it('la sección activa y su línea guía se marcan en ámbar; las otras no', () => {
+    renderShell('loc-mesas', 'inventario')
+    const nav = screen.getByRole('navigation')
+
+    const activa = within(nav).getByRole('region', { name: 'Inventario' })
+    expect(activa).toHaveClass('border-[hsl(var(--primary)/0.45)]')
+    expect(activa.querySelector('[data-guia]')).toHaveClass('border-l-2', 'border-[hsl(var(--primary))]')
+    expect(within(nav).getByRole('region', { name: 'Administración' })).toHaveClass('border-[hsl(var(--border))]')
+  })
+
+  it('fuera de un local no aparece «Gestión del local»', () => {
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <Routes>
+          <Route path="/*" element={<AppShell />}>
+            <Route path="*" element={<p>contenido</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByText('Gestión del local')).not.toBeInTheDocument()
   })
 })

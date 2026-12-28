@@ -5,6 +5,9 @@
 import { apiRequest, getOptionalAuthContext } from './apiClient'
 import { fetchProductsMap, productoDeFila } from './v2CatalogApi'
 import { traducirErrorCobro } from './supervision'
+import { isV2FeatureEnabled } from './v2Features'
+import { MENSAJE_ENCARGADO_NO_ABRE_PEDIDOS, puedeVender } from './rolesCaja'
+import { SALES_MODEL } from './salesModel'
 
 /**
  * Ítems del pedido con el shape que esperan las pantallas
@@ -141,8 +144,9 @@ export function todayIso() {
 export async function getActiveCaja(localId) {
   const rows = await apiRequest(`/cajas?local_id=${encodeURIComponent(String(localId))}`)
   const today = todayIso()
+  // Un turno terminado (T-41) sigue «open» hasta que se cierra con su caja, pero ya no vende.
   const open = (Array.isArray(rows) ? rows : []).filter(
-    (c) => String(c.status) === 'open' && c.business_date === today,
+    (c) => String(c.status) === 'open' && c.business_date === today && !c.turno_terminado_at,
   )
   if (!open.length) return null
   const { user } = await getOptionalAuthContext()
@@ -150,7 +154,9 @@ export async function getActiveCaja(localId) {
   const mine = uid ? open.find((c) => String(c.cashier_user_id) === uid) : null
   // El vendedor vende solo en su propio turno, nunca en el de otra persona: sin
   // el suyo, no hay caja activa (el backend además solo le muestra los suyos).
-  if (String(user?.role || '').toUpperCase() === 'EMPLEADO') return mine ? mapCajaOut(mine) : null
+  // #141: con la caja física mandando, el dueño o el encargado tampoco vende en
+  // el turno de otra persona: sin el suyo, inicia uno («Iniciar mi turno»).
+  if (String(user?.role || '').toUpperCase() === 'EMPLEADO' || isV2FeatureEnabled('cajaFisicaManda')) return mine ? mapCajaOut(mine) : null
   return mapCajaOut(mine || open[0])
 }
 
@@ -326,6 +332,12 @@ export async function listOrders(localId, { status = ACTIVE_ORDER_STATUS_FILTERS
 export async function listOrdenesDelTurno(cajaId) {
   const rows = await fetchAllMatchingOrders({ cajaId })
   return rows.map(mapOrderOut)
+}
+
+/** #159: los pedidos de venta directa (sin mesa) de un turno que siguen sin cobrar. */
+export async function listPedidosSinCobrarDelTurno(cajaId) {
+  const rows = await fetchAllMatchingOrders({ cajaId, status: ACTIVE_ORDER_STATUS_FILTERS })
+  return rows.filter((o) => !o.mesa_id).map(mapOrderOut)
 }
 
 export const ZONA_MAX = 50
@@ -554,6 +566,14 @@ export async function createOrder(orderData = {}) {
     cajaId = caja?.id || null
   }
   if (!cajaId) {
+    // #167: el encargado de un restaurante no tiene turno propio (no vende): no le falta «abrir una caja».
+    // Una orden con mesa solo existe en restaurante, así que el rol basta para saberlo.
+    const { user } = await getOptionalAuthContext()
+    if (orderData.mesa_id && !puedeVender(user?.role, SALES_MODEL.RESTAURANT)) {
+      const e = new Error(MENSAJE_ENCARGADO_NO_ABRE_PEDIDOS)
+      e.status = 403
+      throw e
+    }
     throw new Error('No hay caja abierta en este local. Abre una caja antes de vender.')
   }
 
@@ -590,22 +610,31 @@ export async function createOrder(orderData = {}) {
   const items = Array.isArray(orderData.items) ? orderData.items : []
   const createdItems = []
 
-  for (const [index, raw] of items.entries()) {
-    const productId = raw.product_id || raw.recipe_id
-    if (!productId) continue
-    // Secuencial a propósito: conserva el orden de los ítems/comanda y evita escrituras concurrentes sobre la misma orden/mesa.
-    // oxlint-disable-next-line react-doctor/async-await-in-loop
-    const item = await addOrderItem(
-      order.id,
-      {
-        product_id: productId,
-        quantity: raw.quantity,
-        notes: raw.notes,
-      },
-      order.created_at,
-      idempotencyKey ? `${idempotencyKey}:item:${index}` : undefined,
-    )
-    createdItems.push(item)
+  try {
+    for (const [index, raw] of items.entries()) {
+      const productId = raw.product_id || raw.recipe_id
+      if (!productId) continue
+      // Secuencial a propósito: conserva el orden de los ítems/comanda y evita escrituras concurrentes sobre la misma orden/mesa.
+      // oxlint-disable-next-line react-doctor/async-await-in-loop
+      const item = await addOrderItem(
+        order.id,
+        {
+          product_id: productId,
+          quantity: raw.quantity,
+          notes: raw.notes,
+        },
+        order.created_at,
+        idempotencyKey ? `${idempotencyKey}:item:${index}` : undefined,
+      )
+      createdItems.push(item)
+    }
+  } catch (err) {
+    // #159: si un producto falla, el pedido recién creado queda a medias y abierto para
+    // siempre (y no deja terminar el turno): se cancela. `pedidoCancelado` le dice a la
+    // pantalla que el reintento tiene que ir con una clave nueva.
+    const cancelado = await updateOrderStatus(order.id, 'cancelled', order.created_at).then(() => true, () => false)
+    if (err && typeof err === 'object') err.pedidoCancelado = cancelado
+    throw err
   }
 
   // Si hay mesa, marcar ocupada (best-effort).
@@ -646,18 +675,34 @@ export async function updateOrderFields(orderId, fields = {}, createdAt) {
   return mapOrderOut(updated)
 }
 
+const CAMINO_RESTAURANTE = ['open', 'preparing', 'ready']
+const esTransicionInvalida = (err) =>
+  Number(err?.status) === 400 && /transici[oó]n inv[aá]lida/i.test(String(err?.detail || err?.message || ''))
+
 /**
  * Completa una orden con su método de pago. En RESTAURANT el backend exige
- * caminar open→preparing→ready→completed, así que ante un 400 por transición
- * inválida se recorren los estados intermedios y se reintenta.
+ * caminar open→preparing→ready→completed.
+ * - Con `estadoActual` (la pantalla de la mesa lo conoce) se recorren antes los
+ *   estados que faltan: el cobro no empieza con un 400 (auditoría C-03). Si la
+ *   cocina ya lo había avanzado, ese paso responde 400 y se sigue con el próximo.
+ * - Sin él, se intenta completar y, ante un 400 por transición inválida, se
+ *   recorren los estados intermedios y se reintenta.
  */
-export async function completeOrder(orderId, paymentMethod, createdAt, extra = {}) {
+export async function completeOrder(orderId, paymentMethod, createdAt, extra = {}, { estadoActual } = {}) {
   const fields = { payment_method: paymentMethod, ...extra }
+  const desde = CAMINO_RESTAURANTE.indexOf(String(estadoActual || '').toLowerCase())
+  if (desde >= 0) {
+    for (const paso of CAMINO_RESTAURANTE.slice(desde + 1)) {
+      // Secuencial a propósito: cada paso depende del anterior.
+      // oxlint-disable-next-line react-doctor/async-await-in-loop
+      await updateOrderStatus(orderId, paso, createdAt).catch((err) => { if (!esTransicionInvalida(err)) throw err })
+    }
+    return updateOrderStatus(orderId, 'completed', createdAt, fields)
+  }
   try {
     return await updateOrderStatus(orderId, 'completed', createdAt, fields)
   } catch (err) {
-    const msg = String(err?.message || err?.detail || '')
-    if (!/transici[oó]n inv[aá]lida|400/i.test(msg)) throw err
+    if (!esTransicionInvalida(err)) throw err
     await updateOrderStatus(orderId, 'preparing', createdAt)
     await updateOrderStatus(orderId, 'ready', createdAt)
     return updateOrderStatus(orderId, 'completed', createdAt, fields)
@@ -665,17 +710,8 @@ export async function completeOrder(orderId, paymentMethod, createdAt, extra = {
 }
 
 /** Completa orden (cobro efectivo). */
-export async function completeOrderCash(orderId, _cashReceived, createdAt, tipAmount = 0) {
-  return completeOrder(orderId, 'cash', createdAt, { tip_amount: tipAmount })
-}
-
-/**
- * Completa orden cobrada por el checkout de MercadoPago.
- * V2 no tiene `/orders/checkout/complete`: se cierra con el PATCH de la orden,
- * que es lo que registra el ingreso en la caja y en el arqueo del día.
- */
-export async function completeOrderMercadoPago(orderId, createdAt) {
-  return completeOrder(orderId, 'mercadopago', createdAt)
+export async function completeOrderCash(orderId, _cashReceived, createdAt, tipAmount = 0, opciones = {}) {
+  return completeOrder(orderId, 'cash', createdAt, { tip_amount: tipAmount }, opciones)
 }
 
 /** Boleta de la orden (ítems con precios y total) para imprimir el comprobante. */

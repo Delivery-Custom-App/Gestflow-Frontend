@@ -27,6 +27,24 @@ function buildUrl(path) {
   return `${apiBaseUrl}/api${normalizedPath}`
 }
 
+/** Lo que ve la persona cuando el servidor no responde (sin red, API caída). */
+export const MENSAJE_SIN_CONEXION = 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.'
+
+/**
+ * `fetch` que, si no llega respuesta, lanza un error en castellano en vez del
+ * «Failed to fetch» del navegador. El error original queda en `originalError`.
+ */
+async function pedir(path, init) {
+  try {
+    return await fetch(buildUrl(path), init)
+  } catch (networkErr) {
+    const err = new Error(MENSAJE_SIN_CONEXION)
+    err.isNetworkError = true
+    err.originalError = networkErr
+    throw err
+  }
+}
+
 function readJson(key) {
   if (typeof window === 'undefined') return null
 
@@ -79,7 +97,10 @@ async function parseAuthResponse(response) {
     // T-66: límite de intentos del login (429, el cuerpo trae `error`) y 503 temporal.
     if (response.status === 429) throw new Error('Demasiados intentos, espera un minuto.')
     if (response.status === 503) throw new Error('No se pudo verificar tu cuenta en este momento. Reintenta en unos segundos.')
-    throw new Error(json?.detail || json?.message || response.statusText || 'Error de autenticacion')
+    // #166: `detail` puede ser una lista de errores de validación (422): se da en texto.
+    // Import dinámico porque apiClient ya importa este archivo.
+    const { formatApiErrorDetail } = await import('./apiClient')
+    throw new Error(formatApiErrorDetail(json?.detail) || json?.message || 'No se pudo iniciar sesión')
   }
 
   // Backend V2: { access_token, token_type }
@@ -104,7 +125,7 @@ async function parseAuthResponse(response) {
  * anterior en vez de sumar otra.
  */
 export async function loginWithPassword({ email, password }) {
-  const response = await fetch(buildUrl('/auth/login'), {
+  const response = await pedir('/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password, device_id: obtenerDeviceId(), device_name: nombreDelEquipo() }),
@@ -181,7 +202,7 @@ export async function cambiarLocalActivo(localId) {
   const current = getStoredSession()
   if (!current?.access_token) throw new Error('No hay una sesión abierta')
   if (!localId) throw new Error('Elige el local al que te cambias')
-  const response = await fetch(buildUrl('/auth/switch-local'), {
+  const response = await pedir('/auth/switch-local', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${current.access_token}` },
     body: JSON.stringify({ local_id: String(localId) }),
@@ -191,11 +212,30 @@ export async function cambiarLocalActivo(localId) {
   return session
 }
 
-export async function fetchCurrentUser(token) {
-  const response = await fetch(buildUrl('/auth/me'), {
-    headers: { Authorization: `Bearer ${token}` },
-  })
+/** El servidor no contestó o está caído un momento: la sesión sigue siendo válida. */
+export const MENSAJE_SERVIDOR_NO_RESPONDE = 'No se pudo verificar tu cuenta en este momento. Reintenta en unos segundos.'
 
+/**
+ * El usuario de la sesión (`GET /auth/me`).
+ * - `null` si el servidor dice que la sesión ya no sirve (401, 403 o 404): hay que volver a entrar.
+ * - Si no hay respuesta, o el servidor falla (5xx) o pide esperar (429), lanza un error con
+ *   `reintentable: true`: la sesión NO se borra por una caída breve del servidor (auditoría C-01).
+ */
+export async function fetchCurrentUser(token) {
+  let response
+  try {
+    response = await pedir('/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+  } catch (err) {
+    err.reintentable = true
+    throw err
+  }
+
+  if (response.status >= 500 || response.status === 429) {
+    const err = new Error(MENSAJE_SERVIDOR_NO_RESPONDE)
+    err.status = response.status
+    err.reintentable = true
+    throw err
+  }
   if (!response.ok) return null
 
   const json = await response.json().catch(() => null)

@@ -70,7 +70,7 @@ async function completar(user, { rol } = {}) {
   await user.type(screen.getByLabelText(/^Nombre/), 'Juan')
   await user.type(screen.getByLabelText(/^Apellido/), 'Pérez')
   await user.type(screen.getByLabelText(/Correo electrónico/), 'juan@demo.cl')
-  await user.type(screen.getByLabelText(/^Contraseña/), 'clave-segura')
+  await user.type(screen.getByLabelText(/^Contraseña/), 'clave-segura-26')
   if (rol) await user.selectOptions(screen.getByLabelText(/^Rol/), rol)
   await user.selectOptions(screen.getByLabelText(/Local asignado/), 'loc-1')
 }

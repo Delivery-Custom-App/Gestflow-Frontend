@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 export default function NetworkErrorModal() {
   const [error, setError] = useState(null)
   const [retrying, setRetrying] = useState(false)
+  // Auditoría C-05: el botón solo comprueba la conexión; no repite la acción que falló.
+  const [conexion, setConexion] = useState(null) // null | 'ok' | 'sin'
 
   useEffect(() => {
-    const handler = (e) => setError(e.detail)
+    const handler = (e) => { setError(e.detail); setConexion(null) }
     window.addEventListener('api:network-error', handler)
     return () => window.removeEventListener('api:network-error', handler)
   }, [])
@@ -16,6 +18,7 @@ export default function NetworkErrorModal() {
 
   const handleRetry = async () => {
     setRetrying(true)
+    let hay = false
     try {
       const base = import.meta.env.VITE_API_URL || ''
       // Backend V2: GET /health. Legacy: /api/health (a veces solo proxy).
@@ -26,7 +29,7 @@ export default function NetworkErrorModal() {
         try {
           const res = await fetch(url, { method: 'GET' })
           if (res.ok || res.status < 500) {
-            setError(null)
+            hay = true
             break
           }
         } catch {
@@ -34,6 +37,7 @@ export default function NetworkErrorModal() {
         }
       }
     } finally {
+      setConexion(hay ? 'ok' : 'sin')
       setRetrying(false)
     }
   }
@@ -62,8 +66,13 @@ export default function NetworkErrorModal() {
         </div>
 
         <p className="text-xs text-[hsl(var(--muted-foreground))] mb-5 leading-relaxed">
-          Verificá tu conexión a internet y volvé a intentarlo. Si el problema persiste, contactá soporte.
+          Revisa tu conexión a internet y vuelve a intentarlo. Si el problema sigue, contacta a soporte.
         </p>
+        {conexion && (
+          <p role="status" className={`-mt-3 mb-4 text-xs font-medium ${conexion === 'ok' ? 'text-emerald-700' : 'text-red-600'}`}>
+            {conexion === 'ok' ? 'Ya hay conexión: vuelve a intentar la acción.' : 'Todavía no hay conexión con el servidor.'}
+          </p>
+        )}
 
         <div className="flex gap-2">
           <Button
@@ -72,7 +81,7 @@ export default function NetworkErrorModal() {
             disabled={retrying}
           >
             <RefreshCw size={14} className={retrying ? 'animate-spin' : ''} />
-            {retrying ? 'Verificando…' : 'Reintentar'}
+            {retrying ? 'Comprobando…' : 'Comprobar conexión'}
           </Button>
           <Button variant="outline" onClick={() => setError(null)}>
             Cerrar

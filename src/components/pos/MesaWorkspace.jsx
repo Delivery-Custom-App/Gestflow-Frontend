@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, DollarSign, Menu as MenuIcon, Minus, Plus, Printer, Receipt, Split, Trash2, X } from 'lucide-react'
 import { useMenuPOS } from '../../hooks/useMenuPOS'
 import { useMesaDetail } from '../../hooks/useMesaDetail'
-import { useOrderTotals } from '../../hooks/useOrderTotals'
+import { desgloseIva, totalDeOrden, useOrderTotals } from '../../hooks/useOrderTotals'
 import { useOrderManagement } from '../../hooks/useOrderManagement'
-import { addOrderItem, createOrder, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
-import { obtenerClaveIdempotencia } from '../../lib/idempotency'
+import { addOrderItem, createOrder, getBoleta, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
+import { boletaHtml, imprimirEnNavegador } from '../../lib/ticketPrint'
+import { obtenerClaveIdempotencia, traducirErrorIdempotencia } from '../../lib/idempotency'
 import { liberarGrupoAlCobrar } from '../../lib/liberarGrupo'
 import { getSplitPaymentSummary } from '../../lib/apiClient'
+import { getPointOrderStatus } from '../../lib/cobroTarjeta'
 import { isV2FeatureEnabled } from '../../lib/v2Features'
+import { MENSAJE_ENCARGADO_NO_ABRE_PEDIDOS } from '../../lib/rolesCaja'
 import { formatCLP } from '../../lib/formatCLP'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -38,11 +41,34 @@ const BOTON_ACCION = 'h-12 min-w-[140px] flex-1 rounded-xl text-base [&_svg]:siz
 
 const formatItemName = (item) => item.item_name || item.product_name || '—'
 
+/**
+ * Auditoría B-06: la boleta de un pedido cobrado sale del backend (nombre y RUT del negocio,
+ * dirección del local, propina y medio de pago), igual que en «Boleta» del pedido. Si el
+ * backend no responde, se imprime la plantilla local para no dejar a la mesa sin papel.
+ */
+async function imprimirBoletaDelPedido(pedido, respaldo) {
+  try {
+    imprimirEnNavegador(boletaHtml(await getBoleta(pedido.id, pedido.created_at)))
+  } catch {
+    openPrintWindow(respaldo)
+  }
+}
+
 export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, puedeCobrar = true, puedeLiberarMesa = false, onBack, onTableUpdated, onGrupoActualizado }) {
   const { detail, loading, error: mesaError, refresh, updateAfterItemRemoval } = useMesaDetail(mesa.id)
   const { updateOrderStatus } = useOrderManagement()
   const { data: menuData, loading: menuLoading, fetch: fetchMenu } = useMenuPOS(localId)
   const { allItems, subtotal, iva, total, firstOrder } = useOrderTotals(detail)
+  // B-05: `status` viene en mayúscula para la UI; las etiquetas usan el estado del backend.
+  const estadoPedido = String(firstOrder?.status_v2 || 'open').toLowerCase()
+  // #156: si dos equipos abrieron la mesa a la vez, quedan dos pedidos activos. Se cobran
+  // de a uno (primero `firstOrder`) y la mesa se libera recién con el último.
+  const pedidosActivos = detail?.active_orders?.length ?? 0
+  const variosPedidos = pedidosActivos > 1
+  const totalACobrar = variosPedidos ? totalDeOrden(firstOrder) : total
+  // #167: el encargado de restaurante no abre pedidos (el backend responde 403: los abre el mesero con su turno), pero sí
+  // puede sumar productos a uno ya abierto. Solo en una mesa sin pedido no hay nada que ofrecerle.
+  const noPuedeAbrirPedido = !puedeCobrar && !firstOrder
 
   const [selectedQtys, setSelectedQtys] = useState({})
   const [guests, setGuests] = useState('1')
@@ -59,12 +85,27 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
   const [showMPModal, setShowMPModal] = useState(false)
   const [showLiberarModal, setShowLiberarModal] = useState(false)
   const [offerLiberar, setOfferLiberar] = useState(false)
+  const [avisoCobro, setAvisoCobro] = useState('')
+  // #160: con el cobro con tarjeta vivo en la máquina no se cancela ni se libera la mesa.
+  const [cobroVivo, setCobroVivo] = useState(false)
   const [mobileTab, setMobileTab] = useState('menu') // 'menu' | 'pedido'
 
   const submittingRef = useRef(false)
   const idempotencyKeyRef = useRef(null)
 
   useEffect(() => { fetchMenu() }, [fetchMenu])
+
+  // Se consulta al entrar a la mesa y cada vez que se cierra la ventana de cobro.
+  const pedidoId = firstOrder?.id
+  useEffect(() => {
+    if (showMPModal || !pedidoId || !isV2FeatureEnabled('mercadopagoPoint')) return undefined
+    let vigente = true
+    getPointOrderStatus(pedidoId)
+      .then((s) => { if (vigente) setCobroVivo(s?.point_charge_active === true) })
+      .catch(() => {})
+    return () => { vigente = false }
+  }, [pedidoId, showMPModal])
+  const hayCobroVivo = cobroVivo && Boolean(pedidoId)
 
   useEffect(() => {
     if (!isV2FeatureEnabled('splitPayments')) return
@@ -124,7 +165,9 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
     })
   }, [])
 
+  // #159: con otro carrito es otra acción: la clave del intento anterior ya no sirve.
   const handleAddItem = useCallback((key) => {
+    idempotencyKeyRef.current = null
     if (!(selectedQtys[key] || 0)) {
       const it = allMenuItems.find(i => i.key === key)
       if (it?.type === 'recipe') {
@@ -136,6 +179,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
   }, [allMenuItems, selectedQtys])
 
   const handleRemoveItem = useCallback((key) => {
+    idempotencyKeyRef.current = null
     if ((selectedQtys[key] || 0) <= 1) collapseKey(key)
     setSelectedQtys(prev => {
       const next = { ...prev }
@@ -164,6 +208,8 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
     submittingRef.current = true
     setSubmitting(true)
     setErrorMsg('')
+    // Claves de los productos que ya entraron al pedido existente, por si falla uno a mitad de camino.
+    const agregados = []
     try {
       const idempotencyKey = obtenerClaveIdempotencia(idempotencyKeyRef)
       const items = Object.entries(selectedQtys).map(([key, quantity]) => {
@@ -173,10 +219,12 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
         return { product_id: it?.id, quantity, unit_price: unitPrice }
       })
       if (firstOrder) {
+        const claves = Object.keys(selectedQtys)
         for (const [index, item] of items.entries()) {
           // Secuencial a propósito: conserva el orden de los ítems/comanda y evita escrituras concurrentes sobre la misma orden/mesa.
           // oxlint-disable-next-line react-doctor/async-await-in-loop
           await addOrderItem(firstOrder.id, item, firstOrder.created_at, `${idempotencyKey}:item:${index}`)
+          agregados.push(claves[index])
         }
       } else {
         await createOrder({ local_id: localId, mesa_id: mesa.id, caja_id: cajaId || null, source: 'dine_in', guests: Number(guests), items, idempotency_key: idempotencyKey })
@@ -188,7 +236,21 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
       await refresh()
       onTableUpdated?.()
     } catch (err) {
-      setErrorMsg(err?.message || 'Error al agregar productos al pedido')
+      const traducido = traducirErrorIdempotencia(err)
+      if (traducido?.claveUsada || err?.pedidoCancelado) idempotencyKeyRef.current = null
+      let mensaje = traducido?.message || 'Error al agregar productos al pedido'
+      if (agregados.length > 0) {
+        // Lo que ya entró al pedido sale del carrito: un reintento no lo agrega de nuevo. Con otro carrito va otra clave.
+        idempotencyKeyRef.current = null
+        const quitar = (prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !agregados.includes(k)))
+        setSelectedQtys(quitar)
+        setCustomizations(quitar)
+        refresh()
+        mensaje = `Se agregaron ${agregados.length} producto${agregados.length !== 1 ? 's' : ''} al pedido, pero falló el resto: ${mensaje} Revisa lo que queda en el carrito y vuelve a agregarlo.`
+      }
+      // El backend no deja un segundo pedido en la mesa (409): se recarga para mostrar el pedido que ya hay y agregarle ahí.
+      if (Number(err?.status) === 409 && agregados.length === 0) refresh()
+      setErrorMsg(err?.pedidoCancelado ? `${mensaje} El pedido no quedó guardado: revisa los productos y vuelve a agregarlos.` : mensaje)
     } finally {
       submittingRef.current = false
       setSubmitting(false)
@@ -222,27 +284,42 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
       return
     }
     setErrorMsg('')
+    setAvisoCobro('')
     setShowMPModal(true)
   }, [detail, hasSplits, splitFullyPaid])
 
   const handlePaymentSuccess = useCallback(async (_paymentMethod, tipAmount = 0) => {
     setShowMPModal(false)
     setCobrarLoading(true)
+    if (variosPedidos) {
+      // Quedan otros pedidos: se imprime la boleta de este y la mesa sigue ocupada.
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems: firstOrder.items || [], ...desgloseIva(totalACobrar), tipAmount, totalWithTip: totalACobrar + Number(tipAmount || 0) })
+      const faltan = pedidosActivos - 1
+      setAvisoCobro(`Pedido cobrado. Falta${faltan !== 1 ? 'n' : ''} ${faltan} pedido${faltan !== 1 ? 's' : ''} de esta mesa por $${formatCLP(total - totalACobrar)}: pulsa «Cobrar» de nuevo.`)
+      setCobrarLoading(false)
+      onTableUpdated?.()
+      await refresh()
+      return
+    }
     try {
       await setMesaLibre(mesa.id)
       // Mesas juntadas: las demás del grupo que quedaron ocupadas sin pedido se sueltan y el grupo se separa (también si cobra
       // un mesero). No lanza: el cobro ya está hecho y lo que pase con el grupo se le informa a quien cobró.
       const grupo = await liberarGrupoAlCobrar({ localId, mesaCobrada: mesa })
-      openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
       onTableUpdated?.()
       if (grupo) onGrupoActualizado?.({ ...grupo, mesaCobrada: mesa.name })
       onBack()
     } catch (err) {
       setErrorMsg(err.message || 'Error al finalizar el cobro')
-      if (Number(err?.status) === 409 && puedeLiberarMesa) setOfferLiberar(true)
+      if (Number(err?.status) === 409) {
+        // Puede haber aparecido otro pedido en la mesa: se recarga para mostrarlo y cobrarlo.
+        refresh()
+        if (puedeLiberarMesa) setOfferLiberar(true)
+      }
       setCobrarLoading(false)
     }
-  }, [mesa, localId, firstOrder, allItems, subtotal, iva, total, onTableUpdated, onGrupoActualizado, onBack, puedeLiberarMesa])
+  }, [mesa, localId, firstOrder, allItems, subtotal, iva, total, variosPedidos, totalACobrar, pedidosActivos, refresh, onTableUpdated, onGrupoActualizado, onBack, puedeLiberarMesa])
 
   const handleMesaLiberada = useCallback(() => {
     setShowLiberarModal(false)
@@ -339,7 +416,14 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
   const menuPanel = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 overflow-y-auto no-scrollbar min-h-0 px-4 py-4 space-y-3">
-        {menuLoading ? (
+        {noPuedeAbrirPedido ? (
+          <div role="note" className="flex flex-col items-center justify-center py-12 text-center">
+            <p className="text-sm font-medium text-[hsl(var(--foreground))]">Esta mesa todavía no tiene pedido</p>
+            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">
+              {MENSAJE_ENCARGADO_NO_ABRE_PEDIDOS} Cuando el mesero lo abra, podrás sumarle productos.
+            </p>
+          </div>
+        ) : menuLoading ? (
           <div className="flex flex-col items-center gap-2 py-8 text-[hsl(var(--muted-foreground))]">
             <div className="w-5 h-5 border-2 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin" />
             <p className="text-xs">Cargando menú...</p>
@@ -347,7 +431,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
         ) : categorizedItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">No hay productos en venta para este local</p>
-            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Menú (misma carta que Mesas).</p>
+            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Productos (misma carta que Mesas).</p>
           </div>
         ) : (
           categorizedItems.map(cat => (
@@ -400,7 +484,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
   const orderPanel = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-4 lg:px-5 py-4 border-b border-[hsl(var(--border))] shrink-0 space-y-3">
-        {!detail?.active_orders?.length ? (
+        {!detail?.active_orders?.length && !noPuedeAbrirPedido ? (
           <div className="flex items-center gap-3">
             <label htmlFor="mesa-comensales" className="text-sm font-medium">Comensales</label>
             <input
@@ -422,7 +506,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
               type="button"
               variant="outline"
               onClick={() => { setErrorMsg(''); setOfferLiberar(false); setShowLiberarModal(true) }}
-              disabled={cobrarLoading || cancelLoading}
+              disabled={cobrarLoading || cancelLoading || hayCobroVivo}
               className={BOTON_ACCION}
             >
               Liberar mesa
@@ -471,7 +555,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           )}
           <Button
             onClick={handleCancelOrder}
-            disabled={cancelLoading || cobrarLoading || !detail?.active_orders?.length}
+            disabled={cancelLoading || cobrarLoading || hayCobroVivo || !detail?.active_orders?.length}
             variant="outline"
             className={cn(BOTON_ACCION, 'border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300')}
             title="Cancelar orden"
@@ -480,6 +564,12 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
             Cancelar orden
           </Button>
         </div>
+        {hayCobroVivo && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Hay un cobro con tarjeta en la máquina: «Cancelar orden» y «Liberar mesa» quedan bloqueados hasta que el cliente pague,
+            se cancele en el lector o venza. {puedeCobrar ? 'Pulsa «Cobrar» para seguirlo.' : ''}
+          </p>
+        )}
         {!puedeCobrar && (
           <p className="text-xs text-[hsl(var(--muted-foreground))]">
             En restaurante el administrador no cobra: cobra quien abrió la mesa. Puedes cancelar la orden o traspasar la mesa.
@@ -493,13 +583,13 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           <h3 className="text-sm font-semibold text-[hsl(var(--foreground))] mb-3">Información General</h3>
           <div className="grid grid-cols-2 gap-y-3 gap-x-2 text-sm">
             <div>
-              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Order ID</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Pedido</p>
               <p className="font-mono font-medium text-[hsl(var(--foreground))] text-xs">#{firstOrder?.id?.slice(0, 8).toUpperCase() || '—'}</p>
             </div>
             <div>
               <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Estado</p>
-              <span className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[firstOrder?.status || 'pending']}`}>
-                {STATUS_LABEL[firstOrder?.status || 'pending']}
+              <span data-testid="estado-pedido" className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[estadoPedido] || 'bg-gray-100 text-gray-600'}`}>
+                {STATUS_LABEL[estadoPedido] || estadoPedido}
               </span>
             </div>
             <div>
@@ -629,8 +719,9 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           open={showMPModal}
           orderId={firstOrder.id}
           createdAt={firstOrder.created_at}
-          total={total}
-          description={`Mesa ${mesa.name || mesa.numero || ''}`.trim()}
+          estadoPedido={firstOrder.status_v2}
+          total={totalACobrar}
+          description={`Mesa ${mesa.name || mesa.numero || ''}${variosPedidos ? ` · pedido 1 de ${pedidosActivos}` : ''}`.trim()}
           onSuccess={handlePaymentSuccess}
           onClose={() => setShowMPModal(false)}
         />
@@ -678,13 +769,32 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
 
         {visibleError && (
           <div role="alert" className="mx-4 lg:mx-6 mt-3 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-sm text-red-600 shrink-0">
-            {visibleError}
+            <span>{visibleError}</span>
             {offerLiberar && puedeLiberarMesa && (
-              <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => setShowLiberarModal(true)}>
-                Liberar mesa
-              </Button>
+              <span className="mt-2 flex flex-wrap items-center gap-2 text-red-700">
+                {variosPedidos
+                  ? 'Esta mesa todavía tiene pedidos sin cobrar: cóbralos con «Cobrar».'
+                  : 'Si hay que dejarla disponible igual:'}
+                <Button type="button" variant="outline" size="sm" disabled={hayCobroVivo} onClick={() => setShowLiberarModal(true)}>
+                  Liberar mesa
+                </Button>
+                <span className="text-xs">Ojo: liberar la mesa cancela sin cobrar lo que quede pendiente.</span>
+              </span>
             )}
           </div>
+        )}
+
+        {variosPedidos && (
+          <div role="note" className="mx-4 lg:mx-6 mt-3 px-3 py-2 rounded-lg bg-amber-50 border border-amber-300 text-sm text-amber-900 shrink-0">
+            Esta mesa tiene <strong>{pedidosActivos} pedidos abiertos</strong> (se abrieron a la vez desde dos equipos) por ${formatCLP(total)} en total.
+            «Cobrar» los cobra de a uno: ahora el pedido 1 de {pedidosActivos}, por ${formatCLP(totalACobrar)}.
+          </div>
+        )}
+
+        {avisoCobro && (
+          <p role="status" className="mx-4 lg:mx-6 mt-3 px-3 py-2 rounded-lg bg-green-50 border border-green-200 text-sm text-green-800 shrink-0">
+            {avisoCobro}
+          </p>
         )}
 
         {loading ? (

@@ -3,11 +3,12 @@
  * Recientes"; la guía tampoco los menciona.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import LocalDashboard from './LocalDashboard'
 import { getDashboardSalesReport } from '../lib/administrativeApi'
+import { getInventoryKpisByLocal } from '../lib/inventoryApi'
 
 vi.mock('../lib/apiClient', () => ({ getAuthContext: vi.fn(() => Promise.resolve({ token: 't' })) }))
 vi.mock('../lib/inventoryApi', () => ({ getInventoryKpisByLocal: vi.fn(() => Promise.resolve({ total_products: 3 })) }))
@@ -66,6 +67,13 @@ function montar() {
 }
 
 describe('LocalDashboard', () => {
+  it('auditoría B-07: «Valor total inv.» muestra el valor que calcula inventoryApi', async () => {
+    getInventoryKpisByLocal.mockResolvedValueOnce({ total_products: 3, total_inventory_value: 125000 })
+    montar()
+    const etiqueta = await screen.findByText('Valor total inv.')
+    expect(await within(etiqueta.closest('div').parentElement).findByText('$125.000')).toBeInTheDocument()
+  })
+
   it('carga las ventas del dashboard con un único reporte agregado, sin descargar órdenes', async () => {
     montar()
 

@@ -12,6 +12,7 @@
  *   apertura del día siguiente.
  */
 import { diferenciaDe, monto } from './arqueo'
+import { propinasDelResumen } from './propinas'
 
 const EFECTIVO = new Set(['cash', 'efectivo'])
 const TRANSFERENCIA = new Set(['transfer', 'transferencia'])
@@ -62,6 +63,8 @@ export function armarResumenCierre({ resumen, movimientos = null, contado = null
     esperado,
     contado,
     diferencia: diferenciaDe(contado, esperado),
+    // Auditoría B-02: la propina en efectivo ya está en `esperado`; la de tarjeta, no.
+    propinas: propinasDelResumen(resumen),
   }
 }
 

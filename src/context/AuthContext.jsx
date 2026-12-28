@@ -24,6 +24,9 @@ export function AppAuthProvider({ children }) {
   const [successMessage, setSuccessMessage] = useState('')
   const [user, setUser] = useState(null)
   const [userRole, setUserRole] = useState(null)
+  // C-01: el servidor no respondió al revisar la sesión guardada. Se conserva y se reintenta.
+  const [sinConexion, setSinConexion] = useState(false)
+  const [intentoSesion, setIntentoSesion] = useState(0)
 
   const clearAuthState = useCallback(() => {
     setUser(null)
@@ -74,21 +77,35 @@ export function AppAuthProvider({ children }) {
 
         setUser(sessionUser)
         setUserRole(formatRoleLabel(roleFromDb))
-      } catch {
-        if (!cancelled) await clearPreviousSession()
+        setSinConexion(false)
+      } catch (err) {
+        if (cancelled) return
+        // C-01: una caída breve del servidor no cierra la sesión: se avisa y se reintenta.
+        if (err?.reintentable) {
+          setSinConexion(true)
+          return
+        }
+        await clearPreviousSession()
       }
     }
 
-    // El loader se mantiene 600ms extra para evitar un parpadeo al arrancar.
-    let loadingTimer
+    // Auditoría E-06: la app aparece apenas se sabe quién es; antes esperaba 600 ms más.
     checkSession().finally(() => {
-      if (!cancelled) loadingTimer = setTimeout(() => setAppLoading(false), 600)
+      if (!cancelled) setAppLoading(false)
     })
     return () => {
       cancelled = true
-      clearTimeout(loadingTimer)
     }
-  }, [clearPreviousSession])
+  }, [clearPreviousSession, intentoSesion])
+
+  const reintentarSesion = useCallback(() => setIntentoSesion((n) => n + 1), [])
+
+  // Sin conexión: se vuelve a probar sola cada 10 segundos, sin que la persona tenga que recargar.
+  useEffect(() => {
+    if (!sinConexion) return undefined
+    const t = setTimeout(reintentarSesion, 10_000)
+    return () => clearTimeout(t)
+  }, [sinConexion, intentoSesion, reintentarSesion])
 
   useEffect(() => {
     const handleSessionExpired = (event) => {
@@ -120,7 +137,7 @@ export function AppAuthProvider({ children }) {
     setSuccessMessage('')
 
     if (!email || !password) {
-      setErrorMessage('Ingresa correo y contrasena para continuar.')
+      setErrorMessage('Ingresa tu correo y tu contraseña para continuar.')
       return
     }
 
@@ -135,14 +152,14 @@ export function AppAuthProvider({ children }) {
       const accessToken = session.access_token
       if (!accessToken) {
         await clearPreviousSession()
-        setErrorMessage('No se recibio access_token al iniciar sesion')
+        setErrorMessage('El servidor no devolvió la sesión. Intenta de nuevo.')
         return
       }
 
       const sessionUser = session.user || await fetchCurrentUser(accessToken)
       if (!sessionUser) {
         await clearPreviousSession()
-        setErrorMessage('No se recibio el usuario autenticado')
+        setErrorMessage('El servidor no devolvió tu usuario. Intenta de nuevo.')
         return
       }
 
@@ -151,7 +168,7 @@ export function AppAuthProvider({ children }) {
 
       setUser(sessionUser)
       setUserRole(formatRoleLabel(roleFromDb))
-      setSuccessMessage(`Sesion iniciada como ${userEmail}.`)
+      setSuccessMessage(`Sesión iniciada como ${userEmail}.`)
 
       const loginRedirect = (import.meta.env.VITE_LOGIN_REDIRECT || '').trim()
       if (loginRedirect && typeof window !== 'undefined') {
@@ -161,7 +178,7 @@ export function AppAuthProvider({ children }) {
       }
     } catch (error) {
       await clearPreviousSession()
-      setErrorMessage(error?.message || 'Error de autenticacion')
+      setErrorMessage(error?.message || 'No se pudo iniciar sesión')
     } finally {
       setIsLoading(false)
     }
@@ -193,6 +210,8 @@ export function AppAuthProvider({ children }) {
       isWorker: role != null && WORKER_ROLES.includes(role),
       isInventoryAdmin: isInventoryAdminRole(role),
       appLoading,
+      sinConexion,
+      reintentarSesion,
       login: {
         email,
         setEmail,
@@ -210,6 +229,8 @@ export function AppAuthProvider({ children }) {
     logout,
     refreshUser,
     appLoading,
+    sinConexion,
+    reintentarSesion,
     email,
     password,
     isLoading,
@@ -245,6 +266,8 @@ export function AuthProvider({ user, userRole, logout, refreshUser, children }) 
       isWorker: role != null && WORKER_ROLES.includes(role),
       isInventoryAdmin: isInventoryAdminRole(role),
       appLoading: false,
+      sinConexion: false,
+      reintentarSesion: () => {},
       login: {
         email: '',
         setEmail: () => {},

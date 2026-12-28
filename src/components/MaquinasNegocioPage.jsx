@@ -6,12 +6,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useLocals } from '../hooks/useLocals'
 import { listarCajasFisicas } from '../lib/administrativeApi'
 import { isAlPasoLocal } from '../lib/salesModel'
+import { isV2FeatureEnabled } from '../lib/v2Features'
 import {
   agruparPorLocal, listarMaquinasDelNegocio, mensajeMaquinas, moverMaquina, registrarTerminal, textoOcupacion,
 } from '../lib/maquinasNegocio'
 import { PROVEEDOR_LABEL } from '../lib/maquinasCobro'
-import { isV2FeatureEnabled } from '../lib/v2Features'
-import MPConfigDrawer from './pos/MPConfigDrawer'
+import CuentaMercadoPagoDrawer from './pos/CuentaMercadoPagoDrawer'
 
 const CAMPO = 'w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 py-2 text-sm'
 
@@ -26,22 +26,28 @@ function ElegirDestino({ titulo, descripcion, conNombre = false, onConfirmar, on
   const [ocupado, setOcupado] = useState(false)
   const local = locales.find((l) => String(l.id) === String(localId))
   const alPaso = isAlPasoLocal(local)
+  // #133 y #140: toda máquina va en una caja física, también en un restaurante, pero
+  // la caja no es obligatoria al moverla: si el local tiene una sola la pone el
+  // backend; si tiene varias, se elige aquí o después en Caja y turnos.
+  const cajaFisicaManda = isV2FeatureEnabled('cajaFisicaManda')
+  const ofreceCaja = !conNombre && Boolean(localId) && (cajaFisicaManda || alPaso)
+  const exigeCaja = alPaso && !conNombre && !cajaFisicaManda
 
   useEffect(() => {
-    if (!localId || !alPaso) return undefined
+    if (!localId || !ofreceCaja) return undefined
     let ignore = false
     listarCajasFisicas(localId).then((f) => { if (!ignore) setCajas(f) }).catch(() => { if (!ignore) setCajas([]) })
     return () => { ignore = true }
-  }, [localId, alPaso])
+  }, [localId, ofreceCaja])
 
   const confirmar = async (e) => {
     e.preventDefault()
     if (!localId) { setError('Elige el local.'); return }
-    if (alPaso && !conNombre && !cajaId) { setError('En un local al paso, elige la caja física.'); return }
+    if (exigeCaja && !cajaId) { setError('En un local al paso, elige la caja física.'); return }
     setOcupado(true)
     setError('')
     try {
-      await onConfirmar({ localId, cajaFisicaId: alPaso ? cajaId : null, nombre })
+      await onConfirmar({ localId, cajaFisicaId: ofreceCaja ? (cajaId || null) : null, nombre })
     } catch (err) {
       setError(mensajeMaquinas(err))
       setOcupado(false)
@@ -63,11 +69,11 @@ function ElegirDestino({ titulo, descripcion, conNombre = false, onConfirmar, on
               {locales.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select>
           </div>
-          {alPaso && !conNombre && (
+          {ofreceCaja && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="destino-caja">Caja física</Label>
               <select id="destino-caja" value={cajaId} onChange={(e) => setCajaId(e.target.value)} className={CAMPO} disabled={ocupado}>
-                <option value="">Elige la caja física</option>
+                <option value="">{exigeCaja ? 'Elige la caja física' : 'Sin caja por ahora (se asigna después)'}</option>
                 {cajas.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
@@ -103,9 +109,9 @@ export default function MaquinasNegocioPage() {
   const [registrando, setRegistrando] = useState(null)
   const [version, setVersion] = useState(0)
   const { locales } = useLocals()
-  const [localMp, setLocalMp] = useState('')
   const [configurandoMp, setConfigurandoMp] = useState(false)
-  const localMpEfectivo = localMp || (locales.length === 1 ? String(locales[0].id) : '')
+  // La cuenta es del negocio: el backend pide un local solo para saber de qué negocio es.
+  const localMp = locales.length > 0 ? String(locales[0].id) : ''
 
   useEffect(() => {
     let ignore = false
@@ -139,21 +145,13 @@ export default function MaquinasNegocioPage() {
             <p className="text-sm font-bold text-[hsl(var(--foreground))]">Cuenta de Mercado Pago</p>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               {datos.mercadopago_conectado === false
-                ? 'Todavía no hay una cuenta conectada. Conéctala desde el local que la usa.'
-                : 'Conecta, cambia o desconecta la cuenta de un local.'}
+                ? 'Todavía no hay una cuenta conectada. Es una sola para todos tus locales.'
+                : 'Una sola cuenta para todos tus locales.'}
+              {!localMp && ' Para conectarla, primero crea un local.'}
             </p>
           </div>
-          {locales.length > 1 && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="mp-local">Local de la cuenta</Label>
-              <select id="mp-local" value={localMp} onChange={(e) => setLocalMp(e.target.value)} className={CAMPO}>
-                <option value="">Elige un local</option>
-                {locales.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-            </div>
-          )}
-          <Button type="button" disabled={!localMpEfectivo} onClick={() => setConfigurandoMp(true)}>
-            <CreditCard size={14} /> {datos.mercadopago_conectado === false ? 'Conectar Mercado Pago' : 'Configurar Mercado Pago'}
+          <Button type="button" disabled={!localMp} onClick={() => setConfigurandoMp(true)}>
+            <CreditCard size={14} /> {datos.mercadopago_conectado === false ? 'Conectar Mercado Pago' : 'Administrar cuenta'}
           </Button>
         </div>
       )}
@@ -172,7 +170,7 @@ export default function MaquinasNegocioPage() {
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-[hsl(var(--foreground))]">{m.display_name}{m.is_active === false ? ' · desactivada' : ''}</p>
                       <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                        {[m.caja_fisica_nombre && `Caja ${m.caja_fisica_nombre}`, PROVEEDOR_LABEL[m.provider] || m.provider, m.terminal_id].filter(Boolean).join(' · ')}
+                        {[m.caja_fisica_nombre && (/^caja\b/i.test(m.caja_fisica_nombre) ? m.caja_fisica_nombre : `Caja ${m.caja_fisica_nombre}`), PROVEEDOR_LABEL[m.provider] || m.provider, m.terminal_id].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     <span className="text-xs">{textoOcupacion(m)}</span>
@@ -234,10 +232,11 @@ export default function MaquinasNegocioPage() {
         />
       )}
 
-      {isV2FeatureEnabled('mpConfig') && localMpEfectivo && (
-        <MPConfigDrawer
+      {isV2FeatureEnabled('mpConfig') && localMp && (
+        <CuentaMercadoPagoDrawer
           open={configurandoMp}
-          localId={localMpEfectivo}
+          localId={localMp}
+          cantidadLocales={locales.length}
           onClose={() => { setConfigurandoMp(false); recargar() }}
         />
       )}

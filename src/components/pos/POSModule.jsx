@@ -40,8 +40,8 @@ export default function POSModule() {
   const { pathname } = useLocation()
   const { localId } = useParams()
   const { cajaId } = useCajaActiva(localId)
-  const { mesas, loading: mesasLoading, error: mesasError, createMesa, updateMesa, deleteMesa, refresh: refreshMesas } = useMesasConEstado(localId)
   const activeView = pathname.endsWith('/cocina') ? 'cocina' : 'mesas'
+  const { mesas, loading: mesasLoading, error: mesasError, createMesa, updateMesa, deleteMesa, refresh: refreshMesas } = useMesasConEstado(localId, { poll: activeView === 'mesas' })
   const { kpis, loading: kpisLoading, error: kpisError, refresh: refreshKpis } = useMesasKPIs(activeView === 'mesas' ? localId : null)
   const [showModal, setShowModal] = useState(false)
   const [mesaFilters, setMesaFilters] = useState(EMPTY_MESA_FILTERS)
@@ -73,12 +73,17 @@ export default function POSModule() {
     antes: fueTraspasada(info) ? nombre(info.abrioId) : null,
   }])), [mesasEnCurso, nombre])
 
-  const handleTraspasoHecho = useCallback(({ cantidad, a }) => {
-    setTraspasando(false)
+  // También con un traspaso parcial: la ventana sigue abierta con las mesas que fallaron.
+  const handleTraspasoParcial = useCallback(({ cantidad, a }) => {
     toast.success(`${cantidad} mesa${cantidad === 1 ? '' : 's'} traspasada${cantidad === 1 ? '' : 's'} a ${a}`)
     refreshMesas()
     recargarAtencion()
   }, [refreshMesas, recargarAtencion])
+
+  const handleTraspasoHecho = useCallback((traspaso) => {
+    setTraspasando(false)
+    handleTraspasoParcial(traspaso)
+  }, [handleTraspasoParcial])
 
   // ── Agrupar mesas ───────────────────────────────────────────────────
   const { porMesa: gruposPorMesa, crear: crearGrupo, deshacer: deshacerGrupo, refresh: refreshGrupos } = useGruposDeMesas(localId)
@@ -263,21 +268,19 @@ export default function POSModule() {
     setShowEditModal(true)
   }, [])
 
+  // Si el backend rechaza el cambio (p. ej. 409 al dar de baja una mesa en uso) el error sube
+  // a EditMesaModal, que lo muestra y se queda abierto: solo se cierra cuando se guardó.
   const handleUpdateMesa = async (formData) => {
-    try {
-      await updateMesa({
-        id: formData.id,
-        name: formData.name,
-        capacidad: formData.capacidad,
-        zona: formData.zona,
-        is_active: formData.is_active,
-      })
-      setShowEditModal(false)
-      setEditingMesa(null)
-      refreshKpis()
-    } catch (error) {
-      console.error('Error updating mesa:', error)
-    }
+    await updateMesa({
+      id: formData.id,
+      name: formData.name,
+      capacidad: formData.capacidad,
+      zona: formData.zona,
+      is_active: formData.is_active,
+    })
+    setShowEditModal(false)
+    setEditingMesa(null)
+    refreshKpis()
   }
 
   const handleDeleteMesa = useCallback((mesa) => {
@@ -461,6 +464,7 @@ export default function POSModule() {
           nombre={nombre}
           onClose={() => setTraspasando(false)}
           onDone={handleTraspasoHecho}
+          onParcial={handleTraspasoParcial}
         />
       )}
 

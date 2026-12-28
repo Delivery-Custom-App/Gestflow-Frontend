@@ -1,23 +1,25 @@
-# Manual — POS Complementario (Cocina, Reportes, Registrar producto)
+# Manual — POS Complementario (Cocina, Reportes)
 
-> **Última actualización:** 2026-09-03 — MrCasuela
+> **Última actualización:** 2026-12-27 — MrCasuela (Cocina apagada, Reportes funciona con /reports, sin la pantalla Registrar producto)
 > (actualizar esta línea cada vez que se edite el documento)
 
-> **A quién sirve:** 3 pantallas operativas alrededor del POS que **no** están cubiertas en [`../proceso/PROCESO_VENTA.md`](../proceso/PROCESO_VENTA.md) (ese documento cubre solo venta + cobro). Rutas bajo `/local/:localId/pos/*`.
+> **A quién sirve:** pantallas operativas alrededor del POS que **no** están cubiertas en [`../proceso/PROCESO_VENTA.md`](../proceso/PROCESO_VENTA.md) (ese documento cubre solo venta + cobro). Rutas bajo `/local/:localId/pos/*`.
 >
 > Backend: **Gestflow-Backend-V2**.
 >
-> **⚠️ Hallazgo importante (verificado contra el código del backend):** de las 3 pantallas de este manual, **2 llaman endpoints que hoy no existen en Backend V2** — ver §2 y §3. Solo Cocina (§1) funciona de punta a punta con el backend actual.
+> **⚠️ Estado actual:** **Cocina está apagada** por decisión de producto (bandera `kitchenView: false`): no tiene ítem en el menú ni ruta. **Reportes POS funciona** contra Backend V2, pero no tiene ítem en el menú: se abre escribiendo su dirección. La pantalla «Registrar producto rápido» que describía la versión anterior de este manual **ya no existe**: los productos se crean en Inventario → Productos.
 
 ---
 
-## 1. Cocina (KDS — Kitchen Display System)
+## 1. Cocina (KDS — Kitchen Display System) — apagada
 
-**Ruta:** `/local/:localId/pos/cocina`. **Rol:** todos (incluye workers).
+**Ruta:** `/local/:localId/pos/cocina`, **solo con la bandera `kitchenView` encendida** (`src/lib/v2Features.js`). Con la bandera apagada (hoy) no hay ítem «Cocina» en el menú (`AppShell.jsx`, `pos-kitchen`) ni ruta: quien escribe la dirección cae en el inicio de su rol. El código se conserva; para retomarla basta poner la bandera en `true`.
 
-**Qué es:** una pantalla de cola de comandas en tiempo real para la cocina — muestra cada orden con su estado y un cronómetro, para que el personal de cocina sepa qué preparar y en qué orden.
+**Mientras tanto:** la comanda de cada pedido se ve e imprime desde la mesa (`ComandaActions` en `MesaWorkspace`, `GET /orders/{id}/comanda`, bandera `comandas`).
 
-**Cómo se usa:**
+**Qué es (si se enciende):** una pantalla de cola de comandas para la cocina — muestra cada orden con su estado y un cronómetro, para que el personal de cocina sepa qué preparar y en qué orden.
+
+**Cómo se usa (si se enciende):**
 1. Cada orden aparece como una tarjeta agrupada por estado: **Nueva Orden** (pendiente), **En Cocina** (en preparación), **Demorada** (en preparación hace más de 20 minutos), **Lista**.
 2. El cronómetro de cada tarjeta arranca cuando la orden pasa a "En Cocina" — a los 13 minutos la barra se pone amarilla, a los 20 minutos roja y la tarjeta pasa a "Demorada".
 3. Desde la tarjeta, el personal marca el avance de la orden (ej. pasar de "En Cocina" a "Lista").
@@ -30,29 +32,13 @@
 
 ## 2. Reportes POS
 
-**Ruta:** `/local/:localId/pos/reportes`. **Rol:** Superadmin, Owner, Admin (no workers).
+**Ruta:** `/local/:localId/pos/reportes`. **Rol:** Superadmin, Owner, Admin (no workers). **No tiene ítem en el menú lateral:** se llega escribiendo la dirección.
 
-**Qué es (según el diseño de la pantalla):** estadísticas rápidas de ventas del local — la receta y la bebida más vendidas, y un top 5 de productos con sus unidades e ingresos.
+**Qué es:** estadísticas rápidas de ventas del local del **mes en curso** (desde el día 1 hasta hoy): el producto más vendido, el total vendido con la cantidad de órdenes completadas, y un top 5 de productos con sus unidades e ingresos.
 
-**⚠️ Estado real:** esta pantalla llama a `GET /dashboard/pos-reportes?local_id=`, y **ese endpoint no existe en Backend V2** (no hay ningún `dashboard.py` ni ruta equivalente en `app/api/routes/`). Hoy, al abrir esta pantalla, la petición falla y se muestra el estado de error ("Error al cargar reportes") con un botón "Reintentar" que no va a funcionar mientras el endpoint no exista en el backend.
+**Cómo se usa:** pantalla de solo lectura — una tarjeta con el producto más vendido, otra con las ventas del período y una lista con los 5 productos más vendidos, con una barra que compara cada uno contra el primero. El botón de guía («Guía — Reportes POS») explica cada bloque. Si no hay ventas en el mes, se ve vacía.
 
-**Cómo se usaría (si el endpoint existiera):** pantalla de solo lectura — dos tarjetas destacadas (receta más vendida, bebestible más vendido) y una lista ordenada de los 5 productos con más ventas, con una barra comparando cada uno contra el primero.
-
-**Ficha técnica:** componente `src/components/pos/ReportesPage.jsx`, hook `useReportesPOS` (`src/hooks/useReportesPOS.js`). Endpoint esperado: `GET /dashboard/pos-reportes?local_id={id}` — **pendiente de implementar en Backend V2** (existía en el backend legacy `Gestflow-backend`, en `src/api/routes/dashboard.py`, que ya no está en uso).
-
----
-
-## 3. Registrar producto rápido
-
-**Ruta:** `/local/:localId/pos/registrar-producto`. **Rol:** todos, incluidos workers.
-
-**Qué es (según el diseño de la pantalla):** un formulario rápido para dar de alta un producto de venta directa (sin receta) desde el mismo POS, sin tener que ir al módulo de Inventario.
-
-**⚠️ Estado real:** esta pantalla llama a `POST /products/register` (para crear) y `GET /products/catalog?local_id=` (para listar los ya registrados), y **ninguno de los dos existe en Backend V2** (`app/api/routes/products.py` solo tiene `GET/POST /products`, `GET/PATCH/DELETE /products/{id}` — sin `/register` ni `/catalog`). Hoy, tanto el listado como el intento de registrar un producto van a fallar contra el backend actual.
-
-**Cómo se usaría (si los endpoints existieran):** completar nombre, categoría (comestible/bebestible), cantidad y precio, y confirmar con "Registrar producto"; la lista de abajo, agrupada por categoría, mostraría los productos ya registrados con su stock y precio.
-
-**Ficha técnica:** componente `src/components/pos/RegistrarProductoView.jsx`. Endpoints esperados: `POST /products/register`, `GET /products/catalog?local_id={id}` — **ninguno implementado en Backend V2** (también heredados del backend legacy). El alta de productos hoy funcional pasa por el módulo de Inventario (`MenuBuilderPage.jsx`, `POST /products` + `POST /local-products`), no por esta pantalla.
+**Ficha técnica:** componente `src/components/pos/ReportesPage.jsx`, hook `useReportesPOS` (`src/hooks/useReportesPOS.js`), que usa `getSalesReport` y `getProductsReport` de `src/lib/reportsApi.js`. Endpoints: `GET /reports/sales` y `GET /reports/products` con el rango del mes. Antes pedía `/dashboard/pos-reportes`, que no existe en Backend V2; ya no.
 
 ---
 
@@ -60,15 +46,17 @@
 
 | Situación | Qué ves | Qué causa / qué hacer |
 |---|---|---|
-| Reportes POS no carga | "Error al cargar reportes: [detalle]", botón "Reintentar" | El endpoint no existe en Backend V2 (§2) — reintentar no lo va a arreglar hasta que se implemente en el backend |
-| Registrar producto no guarda / la lista no carga | Mensaje de error debajo del formulario, o lista vacía persistente | Los endpoints no existen en Backend V2 (§3) — usar el módulo de Inventario mientras tanto |
-| Orden no avanza en Cocina | La tarjeta no cambia de estado al marcar el avance | Puede ser una transición de estado inválida (ver tabla de errores en [`../proceso/PROCESO_VENTA.md`](../proceso/PROCESO_VENTA.md) §4) o un problema de red — reintentar |
+| Reportes POS no carga | «No pudimos cargar los reportes del período.» | Falla de red o del backend (el detalle queda en la consola del navegador) — reintentar |
+| Reportes POS vacío | Sin producto destacado ni top 5 | No hay ventas completadas en el mes en curso |
+| No encuentro «Cocina» en el menú | — | Está apagada (`kitchenView: false`). La comanda se ve e imprime desde la mesa |
+| No encuentro «Registrar producto» | — | La pantalla ya no existe. Crear el producto en Inventario → Productos → «Nuevo producto» |
 
 ---
 
 ## Referencias de archivo
 
-- `src/components/pos/KitchenDisplay.jsx`, `POSModule.jsx`, `src/hooks/useKitchenOrders.js`
-- `src/components/pos/ReportesPage.jsx`, `src/hooks/useReportesPOS.js`
-- `src/components/pos/RegistrarProductoView.jsx`
-- Backend (`Gestflow-Backend-V2`): `app/api/routes/orders.py` (Cocina, funcional). Reportes POS y Registrar producto **no tienen endpoint equivalente todavía** en `app/api/routes/`.
+- `src/components/pos/KitchenDisplay.jsx`, `POSModule.jsx`, `src/hooks/useKitchenOrders.js` (Cocina, con la bandera `kitchenView`).
+- `src/components/pos/ComandaActions.jsx` (comanda desde la mesa).
+- `src/components/pos/ReportesPage.jsx`, `src/hooks/useReportesPOS.js`, `src/lib/reportsApi.js`.
+- `src/lib/v2Features.js` (`kitchenView`, `comandas`).
+- Backend (`Gestflow-Backend-V2`): `app/api/routes/orders.py` (órdenes y comanda), rutas `/reports/*` (Reportes POS).

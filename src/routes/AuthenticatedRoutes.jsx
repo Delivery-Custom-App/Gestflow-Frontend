@@ -1,10 +1,11 @@
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, useEffect, useMemo } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from 'react-router'
 import AppShell from '../components/AppShell'
 import ErrorBoundary from '../components/ErrorBoundary'
 import CambioContrasenaObligatorio from '../components/CambioContrasenaObligatorio'
 import InicioDeTurno from '../components/turno/InicioDeTurno'
 import LoadingPage from '../components/LoadingPage'
+import { toast } from 'sonner'
 
 // Carga diferida (code-splitting): cada página se compila en su propio chunk y
 // se descarga solo cuando se navega a su ruta. Saca del bundle inicial el código
@@ -15,15 +16,12 @@ const LocalDashboard = lazy(() => import('../components/LocalDashboard'))
 const AdministrativeModule = lazy(() => import('../components/AdministrativeModule'))
 const MisTurnos = lazy(() => import('../components/turno/MisTurnos'))
 const InventoryHub = lazy(() => import('../components/inventory/InventoryHub'))
-const StockControlDashboard = lazy(() => import('../components/inventory/StockControlDashboard'))
-const MenuBuilderPage = lazy(() => import('../components/inventory/MenuBuilderPage'))
 const SuppliersKpisDashboard = lazy(() => import('../components/inventory/SuppliersKpisDashboard'))
 const WeeklyPurchasesPage = lazy(() => import('../components/inventory/weeklyPurchases/WeeklyPurchasesPage'))
 const WeeklyPurchaseDetailPage = lazy(() => import('../components/inventory/weeklyPurchases/WeeklyPurchaseDetailPage'))
 const RecipesPage = lazy(() => import('../components/inventory/recipes/RecipesPage'))
 const POSModule = lazy(() => import('../components/pos/POSModule'))
 const HrModule = lazy(() => import('../components/hr/HrModule'))
-const MesaDetail = lazy(() => import('../components/pos/MesaDetail'))
 const ReportesPage = lazy(() => import('../components/pos/ReportesPage'))
 const VentaDirectaView = lazy(() => import('../components/pos/VentaDirectaView'))
 const UserManagementPage = lazy(() => import('../components/UserManagementPage'))
@@ -96,6 +94,13 @@ function LegacyComprasRedirect() {
   return <Navigate to={`/local/${localId}/inventario/compras-semanales`} replace />
 }
 
+/** Las direcciones de Menú y Control de stock (#174) llevan a Inventario · Productos. */
+function InventarioProductosRedirect() {
+  const { localId } = useParams()
+  const { state } = useLocation()
+  return <Navigate to={`/local/${localId}/inventario/productos`} replace state={state ?? {}} />
+}
+
 function LegacyComprasDetailRedirect() {
   const { localId, orderId } = useParams()
   return <Navigate to={`/local/${localId}/inventario/compras-semanales/${orderId}`} replace />
@@ -115,24 +120,62 @@ export function LocalIdGuard({ assignedLocalId, children }) {
   return children
 }
 
+export const MENSAJE_LOCAL_AJENO = 'Ese local no existe o no es tuyo'
+
+function VolverAlInicio({ aviso }) {
+  useEffect(() => { toast.error(aviso) }, [aviso])
+  return <Navigate to="/admin" replace />
+}
+
+/**
+ * Auditoría B-11: el dueño ve todos sus locales, pero solo los suyos. Un id escrito a mano
+ * que no tiene formato de id o que no está en su lista vuelve a /admin con un aviso, en vez
+ * de mostrar pantallas vacías con $0. Si la lista no se pudo cargar, no se bloquea.
+ */
+export function OwnerLocalGuard({ children }) {
+  const { localId } = useParams()
+  const { locales, loading, error } = useLocals()
+  // Mientras carga la lista (sale de caché casi siempre) se muestra la pantalla: sin parpadeo al navegar.
+  const esSuyo = locales.some((l) => String(l.id) === String(localId))
+  if (!loading && !error && !esSuyo) return <VolverAlInicio aviso={MENSAJE_LOCAL_AJENO} />
+  return children
+}
+
+/** Auditoría B-10: el detalle de mesa por dirección se reemplazó por el plano (#170). */
+function MesaAlPlano() {
+  const { localId } = useParams()
+  return <Navigate to={`/local/${localId}/pos`} replace />
+}
+
 /** Rutas compartidas de local (inventario, POS, admin, dashboard) */
 /** Devuelve los <Route> de local (React Router exige <Route> como hijos directos: no es un componente). */
 /** `guarded`: true para roles limitados a un solo local (admin) — owner ve todos, no se pasa. */
 function localRoutes(assignedLocalId, guarded = false) {
   const wrap = (element) =>
-    guarded ? <LocalIdGuard assignedLocalId={assignedLocalId}>{element}</LocalIdGuard> : element
+    guarded
+      ? <LocalIdGuard assignedLocalId={assignedLocalId}>{element}</LocalIdGuard>
+      : <OwnerLocalGuard>{element}</OwnerLocalGuard>
 
   return (
     <>
-      <Route path="/local/:localId/inventario/stock" element={wrap(<MenuBuilderPage />)} />
-      <Route path="/local/:localId/inventario/stock-control" element={wrap(<StockControlDashboard />)} />
+      {/* #174: Inventario es una sola sección (Resumen · Productos · Platos preparados). Menú y Control de stock llevan a Productos. */}
+      <Route path="/local/:localId/inventario/productos" element={wrap(<InventoryHub />)} />
+      <Route path="/local/:localId/inventario/platos" element={wrap(<InventoryHub />)} />
+      <Route path="/local/:localId/inventario/stock" element={wrap(<InventarioProductosRedirect />)} />
+      <Route path="/local/:localId/inventario/stock-control" element={wrap(<InventarioProductosRedirect />)} />
       {/* Recetas y Cocina apagadas (`recipes`, `kitchenView`): sin la ruta, la dirección cae en el `*` de cada rol. */}
       {isV2FeatureEnabled('recipes') && <Route path="/local/:localId/inventario/recipes" element={wrap(<RecipesPage />)} />}
-      <Route path="/local/:localId/inventario/compras-semanales/:orderId" element={wrap(<WeeklyPurchaseDetailPage />)} />
-      <Route path="/local/:localId/inventario/compras-semanales" element={wrap(<WeeklyPurchasesPage />)} />
-      <Route path="/local/:localId/inventario/proveedores/compras-semanales/:orderId" element={wrap(<LegacyComprasDetailRedirect />)} />
-      <Route path="/local/:localId/inventario/proveedores/compras-semanales" element={wrap(<LegacyComprasRedirect />)} />
-      <Route path="/local/:localId/inventario/proveedores" element={wrap(<SuppliersKpisDashboard />)} />
+      {/* #165: Compras semanales apagadas (`weeklyPurchases`): sus rutas /weekly-purchase-orders no existen en Backend V2.
+          Sin la ruta, la dirección cae en el `*` de cada rol en vez de abrir una pantalla que da 404. */}
+      {isV2FeatureEnabled('weeklyPurchases') && (
+        <>
+          <Route path="/local/:localId/inventario/compras-semanales/:orderId" element={wrap(<WeeklyPurchaseDetailPage />)} />
+          <Route path="/local/:localId/inventario/compras-semanales" element={wrap(<WeeklyPurchasesPage />)} />
+          <Route path="/local/:localId/inventario/proveedores/compras-semanales/:orderId" element={wrap(<LegacyComprasDetailRedirect />)} />
+          <Route path="/local/:localId/inventario/proveedores/compras-semanales" element={wrap(<LegacyComprasRedirect />)} />
+        </>
+      )}
+      {isV2FeatureEnabled('suppliers') && <Route path="/local/:localId/inventario/proveedores" element={wrap(<SuppliersKpisDashboard />)} />}
       <Route path="/local/:localId/inventario" element={wrap(<InventoryHub />)} />
       <Route path="/local/:localId/administrativo/:sectionId?" element={wrap(<AdministrativeModule />)} />
       {/* Usuarios de un local sin salir de él (el encargado, solo el suyo: LocalIdGuard). */}
@@ -142,8 +185,8 @@ function localRoutes(assignedLocalId, guarded = false) {
       <Route path="/local/:localId/pos" element={wrap(<RestaurantPosOrRedirect />)} />
       {isV2FeatureEnabled('kitchenView') && <Route path="/local/:localId/pos/cocina" element={wrap(<POSModule />)} />}
       <Route path="/local/:localId/pos/reportes" element={wrap(<ReportesPage />)} />
-      <Route path="/local/:localId/pos/mesa/:mesaId" element={wrap(<MesaDetail />)} />
-      <Route path="/local/:localId/pos/venta-directa" element={wrap(<VentaDirectaView />)} />
+      <Route path="/local/:localId/pos/mesa/:mesaId" element={wrap(<MesaAlPlano />)} />
+      <Route path="/local/:localId/pos/venta-directa" element={wrap(<WorkerSalesModelGate only="alPaso"><VentaDirectaView /></WorkerSalesModelGate>)} />
       <Route path="/local/:localId/dashboard" element={wrap(<LocalDashboard />)} />
       <Route path="/local/:localId" element={wrap(<LocalModulesHomeRedirect />)} />
     </>
@@ -235,7 +278,7 @@ function workerLocalRoutes(wrap) {
   return (
     <>
       <Route path="/local/:localId/pos" element={wrap(<RestaurantPosOrRedirect />)} />
-      <Route path="/local/:localId/pos/mesa/:mesaId" element={wrap(<WorkerSalesModelGate only="restaurant"><MesaDetail /></WorkerSalesModelGate>)} />
+      <Route path="/local/:localId/pos/mesa/:mesaId" element={wrap(<MesaAlPlano />)} />
       <Route path="/local/:localId/pos/venta-directa" element={wrap(<WorkerSalesModelGate only="alPaso"><VentaDirectaView /></WorkerSalesModelGate>)} />
       {/* "Mis turnos": el vendedor de cualquier tipo de local ve solo los suyos. */}
       <Route path="/local/:localId/pos/mis-turnos" element={wrap(<MisTurnos />)} />

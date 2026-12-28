@@ -5,7 +5,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import MPConfigDrawer from './MPConfigDrawer'
+import { AuthProvider } from '../../context/AuthContext'
 import { apiRequest } from '../../lib/apiClient'
 import { listarLectores } from '../../lib/lectoresApi'
 
@@ -23,6 +26,17 @@ const LECTORES = [
   { id: 'pm-2', display_name: 'Lector terraza', operating_mode: 'idle', is_active: false, name: 'Lector terraza', modo: 'En espera', activo: false },
 ]
 
+const montar = (userRole = 'Admin Negocio') => render(
+  <AuthProvider user={{ id: 'u1' }} userRole={userRole} logout={() => {}}>
+    <MemoryRouter>
+      <Routes>
+        <Route path="/" element={<MPConfigDrawer localId="loc-1" onClose={() => {}} />} />
+        <Route path="/maquinas" element={<p>pantalla de Máquinas POS</p>} />
+      </Routes>
+    </MemoryRouter>
+  </AuthProvider>,
+)
+
 describe('MPConfigDrawer — lectores del local', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -35,7 +49,7 @@ describe('MPConfigDrawer — lectores del local', () => {
   })
 
   it('lista los lectores reales del local con su modo', async () => {
-    render(<MPConfigDrawer localId="loc-1" onClose={() => {}} />)
+    montar()
 
     expect(await screen.findByText('Lector barra')).toBeInTheDocument()
     expect(screen.getByText('Lector terraza')).toBeInTheDocument()
@@ -45,14 +59,14 @@ describe('MPConfigDrawer — lectores del local', () => {
   })
 
   it('distingue el lector activo del que no lo está', async () => {
-    render(<MPConfigDrawer localId="loc-1" onClose={() => {}} />)
+    montar()
 
     expect(await screen.findByText('Activo')).toBeInTheDocument()
     expect(screen.getByText('Inactivo')).toBeInTheDocument()
   })
 
   it('no pide la ruta de dispositivos que no existe', async () => {
-    render(<MPConfigDrawer localId="loc-1" onClose={() => {}} />)
+    montar()
 
     await screen.findByText('Lector barra')
     const rutas = apiRequest.mock.calls.map((c) => String(c[0]))
@@ -61,9 +75,54 @@ describe('MPConfigDrawer — lectores del local', () => {
 
   it('un local sin lectores no muestra la sección vacía', async () => {
     listarLectores.mockResolvedValue([])
-    render(<MPConfigDrawer localId="loc-1" onClose={() => {}} />)
+    montar()
 
     await vi.waitFor(() => expect(listarLectores).toHaveBeenCalled())
     expect(screen.queryByText('Lectores del local')).not.toBeInTheDocument()
+  })
+})
+
+describe('MPConfigDrawer — la cuenta es del negocio y se administra en Máquinas POS', () => {
+  const conCuenta = (configured) => apiRequest.mockImplementation((ruta) => {
+    if (String(ruta).includes('mp-settings')) return Promise.resolve({ configured, oauth_available: true })
+    return Promise.resolve([])
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    listarLectores.mockResolvedValue([])
+  })
+
+  it('sin cuenta, al dueño lo lleva a Máquinas POS y no la conecta desde el local', async () => {
+    conCuenta(false)
+    const user = userEvent.setup()
+    montar('Admin Negocio')
+    expect(await screen.findByText(/El negocio todavía no tiene una cuenta/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Conectar/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Opciones avanzadas/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Ir a Máquinas POS' }))
+    expect(screen.getByText('pantalla de Máquinas POS')).toBeInTheDocument()
+  })
+
+  it('sin cuenta, al encargado le dice que la conecta el dueño', async () => {
+    conCuenta(false)
+    montar('Admin')
+    expect(await screen.findByText(/la conecta el dueño del negocio/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ir a Máquinas POS' })).not.toBeInTheDocument()
+  })
+
+  it.each(['Admin', 'Admin Negocio'])('con cuenta, %s administra los lectores pero no la desconecta desde el local', async (rol) => {
+    conCuenta(true)
+    montar(rol)
+    expect(await screen.findByText('Cuenta conectada')).toBeInTheDocument()
+    expect(screen.getByText('Lectores de tarjeta')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Desconectar/ })).not.toBeInTheDocument()
+  })
+
+  it('si no se pudo consultar, no afirma que falta la cuenta', async () => {
+    apiRequest.mockRejectedValue(new Error('500'))
+    montar('Admin Negocio')
+    expect(await screen.findByText(/No se pudo consultar la cuenta/)).toBeInTheDocument()
+    expect(screen.queryByText(/todavía no tiene una cuenta/)).not.toBeInTheDocument()
   })
 })

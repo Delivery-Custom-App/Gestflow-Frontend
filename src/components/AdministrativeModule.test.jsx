@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import AdministrativeModule from './AdministrativeModule'
@@ -152,10 +152,16 @@ describe('AdministrativeModule', () => {
     },
   )
 
-  it('Ventas incluye la tendencia y el top de productos que antes estaban en Reportes', async () => {
+  it('Ventas incluye la tendencia y el top de productos, en «Últimos 7 días»', async () => {
+    const user = userEvent.setup()
     renderAdmin('ventas')
 
+    // «Hoy» es lo primero que se ve; la semana está en su propio botón.
+    expect(await screen.findByRole('tab', { name: /Hoy/, selected: true })).toBeInTheDocument()
+    expect(screen.queryByText('Tendencia: 7 días')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Últimos 7 días' }))
     expect(await screen.findByText('Tendencia: 7 días')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cargar detalle de órdenes' })).not.toBeInTheDocument()
     const topPanel = screen.getByRole('heading', { name: 'Top Productos' }).closest('article')
     expect(within(topPanel).getByText('Café Americano')).toBeInTheDocument()
     expect(within(topPanel).getByText('Sandwich Ave Palta')).toBeInTheDocument()
@@ -173,6 +179,16 @@ describe('AdministrativeModule', () => {
     expect(within(kpi).getByText('2 ventas')).toBeInTheDocument()
   })
 
+  it('cada tarjeta de ventas tiene su color: total en ámbar, efectivo en verde, tarjetas en azul y otros en violeta', async () => {
+    renderAdmin('ventas')
+
+    const color = async (label) => (await screen.findByText(label)).closest('article').dataset.accent
+    expect(await color('Total Hoy')).toBe('amber')
+    expect(await color('Efectivo')).toBe('green')
+    expect(await color('Tarjetas')).toBe('blue')
+    expect(await color('Otros')).toBe('violet')
+  })
+
   it('el detalle orden por orden se descarga solo si el usuario lo pide', async () => {
     const user = userEvent.setup()
     renderAdmin('ventas')
@@ -183,7 +199,12 @@ describe('AdministrativeModule', () => {
 
     await user.click(boton)
 
-    await waitFor(() => expect(getOrdersByLocal).toHaveBeenCalledWith('loc-1', 'test-token', { limit: 50, offset: 0 }))
+    await waitFor(() => expect(getOrdersByLocal).toHaveBeenCalledWith('loc-1', 'test-token', expect.objectContaining({ limit: 50, offset: 0 })))
+    // #161: el detalle está en «Hoy»: pide solo las órdenes de hoy.
+    const filtros = getOrdersByLocal.mock.calls[0][2]
+    expect(filtros.dateFrom).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00$/)
+    expect(filtros.dateTo).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00$/)
+    expect(filtros.dateTo > filtros.dateFrom).toBe(true)
     expect(await screen.findByRole('heading', { name: 'Detalle de órdenes' })).toBeInTheDocument()
     expect(screen.getByText('Mostrando 1–2 de 53 órdenes.')).toBeInTheDocument()
   })
@@ -212,7 +233,7 @@ describe('AdministrativeModule', () => {
     expect(await screen.findByText('Mostrando 1–2 de 53 órdenes.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Siguiente' }))
 
-    await waitFor(() => expect(getOrdersByLocal).toHaveBeenLastCalledWith('loc-1', 'test-token', { limit: 50, offset: 50 }))
+    await waitFor(() => expect(getOrdersByLocal).toHaveBeenLastCalledWith('loc-1', 'test-token', expect.objectContaining({ limit: 50, offset: 50 })))
     expect(await screen.findByText('Mostrando 51–51 de 53 órdenes.')).toBeInTheDocument()
     expect(screen.getByText('Página 2')).toBeInTheDocument()
   })
@@ -234,8 +255,14 @@ describe('AdministrativeModule', () => {
     expect(within(panelTurnos).queryByText('Vincular MP')).not.toBeInTheDocument()
   })
 
-  it('el resumen del día muestra el detalle por caja física, no un mensaje de "sin cajas"', async () => {
+  it('el resumen del día está en Ventas, no en Caja y turnos', async () => {
     renderAdmin('flujo-caja')
+    await screen.findByRole('heading', { name: 'Turnos de caja' })
+    expect(screen.queryByRole('heading', { name: 'Resumen del día' })).not.toBeInTheDocument()
+  })
+
+  it('el resumen del día muestra el detalle por caja física, no un mensaje de "sin cajas"', async () => {
+    renderAdmin('ventas')
 
     const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
     expect(within(resumen).queryByText(/Todavía no se abrió ninguna caja/)).not.toBeInTheDocument()
@@ -243,6 +270,23 @@ describe('AdministrativeModule', () => {
     expect(within(resumen).getByText('Caja principal')).toBeInTheDocument()
     // Dos turnos del día, uno de ellos abierto.
     expect(within(resumen).getByText('2 · 1 abierto')).toBeInTheDocument()
+  })
+
+  it('auditoría B-02: el resumen del día muestra las propinas de hoy', async () => {
+    getResumenDiario.mockResolvedValueOnce({
+      ...mockResumenDiario,
+      propinas_por_medio: { efectivo: '1000.00', tarjeta: '500.00', transferencia: '0.00', otros: '0.00' },
+      total_propinas: '1500.00',
+    })
+    renderAdmin('ventas')
+    const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
+    expect(within(resumen).getByTestId('propinas-dia')).toHaveTextContent('Efectivo $1.000 · Tarjeta $500')
+  })
+
+  it('auditoría B-02: sin propinas (o con un backend anterior) no muestra la tarjeta', async () => {
+    renderAdmin('ventas')
+    const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
+    expect(within(resumen).queryByTestId('propinas-dia')).not.toBeInTheDocument()
   })
 
   it('T-63: egresos, efectivo esperado y diferencias del local, de cada caja física y de cada turno', async () => {
@@ -258,7 +302,7 @@ describe('AdministrativeModule', () => {
         ],
       }],
     })
-    renderAdmin('flujo-caja')
+    renderAdmin('ventas')
 
     const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
     expect(within(resumen).getByTestId('egresos-dia')).toHaveTextContent('$1.000')
@@ -274,7 +318,7 @@ describe('AdministrativeModule', () => {
   })
 
   it('sin arqueos del día, la diferencia dice «Sin arqueo»', async () => {
-    renderAdmin('flujo-caja')
+    renderAdmin('ventas')
     const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
     expect(within(resumen).getByTestId('diferencia-dia')).toHaveTextContent('Sin arqueo')
   })
@@ -287,7 +331,7 @@ describe('AdministrativeModule', () => {
       total_esperado: '0.00',
       por_caja_fisica: [],
     })
-    renderAdmin('flujo-caja')
+    renderAdmin('ventas')
 
     const resumen = (await screen.findByRole('heading', { name: 'Resumen del día' })).closest('article')
     expect(within(resumen).getByText('Todavía no se abrió ningún turno de caja hoy en este local.')).toBeInTheDocument()
@@ -770,3 +814,114 @@ describe('AdministrativeModule · desactivar y eliminar cajas físicas (T-75)', 
   })
 })
 
+describe('AdministrativeModule · la caja física manda (#133)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    V2_FEATURES.cajaFisicaManda = true
+    getCajasFisicasByLocal.mockResolvedValue([
+      { ...mockCajasFisicas[0], tipo: 'digital', abierta: true, apertura_actual: { id: 'ap-hoy', abierta_at: '2026-10-21T12:00:00Z', abierta_por_email: 'encargado@demo', monto_apertura: '50000.00' } },
+      { ...mockCajasFisicas[1], tipo: 'fisica', abierta: false, ultimo_cierre: null },
+    ])
+    getCajasByLocal.mockResolvedValue([{ ...mockCajas[0], apertura_id: 'ap-hoy' }, mockCajas[1]])
+  })
+  afterEach(() => { V2_FEATURES.cajaFisicaManda = false; getCajasByLocal.mockImplementation(() => Promise.resolve(mockCajas)) })
+
+  it('#162: «Hoy» cuenta solo los turnos de la apertura actual y muestra aparte los viejos sin cerrar', async () => {
+    getCajasByLocal.mockResolvedValue([
+      { ...mockCajas[0], apertura_id: 'ap-hoy' },
+      { id: 'viejo-1', caja_fisica_id: 'cf-1', cashier_user_id: 'u-beto', business_date: '2026-10-14', is_active: true, apertura_id: 'ap-14oct' },
+      { id: 'viejo-2', caja_fisica_id: 'cf-2', cashier_user_id: 'u-beto', business_date: '2026-10-15', is_active: true, apertura_id: 'ap-15oct' },
+    ])
+    renderAdmin('flujo-caja', 'Admin')
+    const kpi = (await screen.findByText('Turnos Abiertos')).closest('article')
+    expect(within(kpi).getByText('1')).toBeInTheDocument()
+    expect(within(kpi).getByText('Y 2 de días anteriores sin cerrar')).toBeInTheDocument()
+    const caja = within(screen.getByRole('list', { name: 'Cajas del local' })).getAllByRole('listitem')[0]
+    expect(caja).toHaveTextContent('1 persona')
+    const trabajando = screen.getByRole('heading', { name: 'Quién está trabajando' }).closest('article')
+    expect(within(trabajando).getAllByRole('row')).toHaveLength(2)
+    const viejos = screen.getByRole('heading', { name: 'Turnos viejos sin cerrar' }).closest('article')
+    expect(within(viejos).getAllByRole('row')).toHaveLength(3)
+  })
+
+  it('#162: sin turnos viejos abiertos no aparece el aviso', async () => {
+    renderAdmin('flujo-caja', 'Admin')
+    expect(await screen.findByRole('heading', { name: 'Quién está trabajando' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Turnos viejos sin cerrar' })).not.toBeInTheDocument()
+  })
+
+  it('el encargado ve «La caja del día» y las máquinas; ya no abre un turno con plata ni ve el tipo digital', async () => {
+    const user = userEvent.setup()
+    renderAdmin('flujo-caja', 'Admin')
+    const panel = (await screen.findByRole('heading', { name: 'La caja del día' })).closest('article')
+    const [principal, terraza] = within(within(panel).getByRole('list', { name: 'Cajas del local' })).getAllByRole('listitem')
+    expect(principal).toHaveTextContent('Abierta')
+    expect(within(principal).getByRole('button', { name: 'Cerrar Caja principal' })).toBeInTheDocument()
+    expect(within(terraza).getByRole('button', { name: 'Abrir Caja terraza' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Abrir turno de caja' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Cajas y máquinas' }))
+    expect(await screen.findByRole('heading', { name: 'Máquinas POS' })).toBeInTheDocument()
+    const fisicas = screen.getByRole('heading', { name: 'Cajas físicas' }).closest('article')
+    expect(within(fisicas).queryByText('Digital')).not.toBeInTheDocument()
+  })
+
+  it('Caja y turnos va en partes: Hoy, Historial y Cajas y máquinas', async () => {
+    const user = userEvent.setup()
+    renderAdmin('flujo-caja', 'Admin')
+    // Hoy: las cajas, quién está trabajando y cuántas cajas hay abiertas.
+    expect(await screen.findByRole('tab', { name: /Hoy.*1 abierta/, selected: true })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'La caja del día' })).toBeInTheDocument()
+    const trabajando = screen.getByRole('heading', { name: 'Quién está trabajando' }).closest('article')
+    expect(within(trabajando).getByRole('table')).toBeInTheDocument()
+    expect(within((await screen.findByText('Cajas abiertas')).closest('article')).getByText('1 de 2')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Turnos de caja' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Cajas físicas' })).not.toBeInTheDocument()
+    // Historial: las aperturas y los turnos.
+    await user.click(screen.getByRole('tab', { name: 'Historial' }))
+    expect(await screen.findByRole('heading', { name: 'Apertura de caja' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Turnos de caja' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'La caja del día' })).not.toBeInTheDocument()
+  })
+
+  it('con la caja física mandando, el resumen del día se ve en Ventas', async () => {
+    renderAdmin('ventas', 'Admin')
+    expect(await screen.findByRole('heading', { name: 'Resumen del día' })).toBeInTheDocument()
+    expect(getResumenDiario).not.toHaveBeenCalled()
+  })
+
+  it('el turno ya no se cuenta ni registra movimientos: se cierra con su caja', async () => {
+    const user = userEvent.setup()
+    renderAdmin('flujo-caja', 'Admin')
+    await user.click(await screen.findByRole('tab', { name: 'Historial' }))
+    const panel = (await screen.findByRole('heading', { name: 'Turnos de caja' })).closest('article')
+    const filaAna = (await within(within(panel).getByRole('table')).findByText('Ana Rojas')).closest('tr')
+    await user.click(within(filaAna).getByRole('button', { name: 'Ver resumen' }))
+    const lateral = (await screen.findByRole('heading', { name: 'Resumen del turno' })).closest('.fixed')
+    expect(within(lateral).queryByRole('button', { name: /Cerrar turno/ })).not.toBeInTheDocument()
+    expect(within(lateral).queryByRole('button', { name: 'Registrar movimiento' })).not.toBeInTheDocument()
+    expect(within(lateral).getByText(/se cierra con su caja física/)).toBeInTheDocument()
+  })
+
+  it('#142: al abrir una caja el mensaje verde sigue visible aunque la sección se recargue', async () => {
+    apiRequest.mockImplementation(async (ruta) => (String(ruta).includes('/abrir') ? { id: 'ap-1', monto_apertura: '10000.00' } : []))
+    const user = userEvent.setup()
+    renderAdmin('flujo-caja', 'Admin')
+    const panel = (await screen.findByRole('heading', { name: 'La caja del día' })).closest('article')
+    const llamadasAntes = getCajasFisicasByLocal.mock.calls.length
+    await user.click(within(panel).getByRole('button', { name: 'Abrir Caja terraza' }))
+    await user.type(await screen.findByLabelText('Cantidad de billetes de $10.000'), '1')
+    await user.click(screen.getByRole('button', { name: 'Abrir caja' }))
+    // La sección se vuelve a pedir…
+    await waitFor(() => expect(getCajasFisicasByLocal.mock.calls.length).toBeGreaterThan(llamadasAntes))
+    // …y el mensaje no se pierde.
+    expect(await screen.findByText('Caja terraza quedó abierta con $10.000.')).toBeInTheDocument()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByText('Caja terraza quedó abierta con $10.000.')).toBeInTheDocument()
+  })
+
+  it('el trabajador no ve la caja del día', async () => {
+    renderAdmin('flujo-caja', 'Empleado')
+    await screen.findByRole('heading', { name: 'Turnos de caja' })
+    expect(screen.queryByRole('heading', { name: 'La caja del día' })).not.toBeInTheDocument()
+  })
+})

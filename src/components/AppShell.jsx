@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router'
 import { useAuth } from '../context/AuthContext'
 import { useLocals } from '../hooks/useLocals'
@@ -10,8 +10,8 @@ import { CreditCard, ReceiptText,
   LayoutDashboard, House, ChevronDown, ChevronLeft, ChevronRight,
   DollarSign, FileText, BarChart3, Wallet,
   Table2, ChefHat, Moon, Sun, LifeBuoy,
-  Package, Truck, ShoppingCart, BookMarked, PackageOpen, UtensilsCrossed,
-  LogOut, Users, RotateCcw, MapPin, Building2, Settings, History,
+  Truck, ShoppingCart, BookMarked, PackageOpen,
+  LogOut, Users, RotateCcw, MapPin, Building2, Settings, History, Menu, X,
 } from 'lucide-react'
 import AunaroSymbol from '@/assets/brand/AunaroSymbol'
 import { nombreVisible } from '@/lib/altaUsuario'
@@ -39,13 +39,11 @@ import { textosNoCobradas } from '../lib/noCobradas'
 /* ── key sets for accordion auto-open ──────────────────────────── */
 const ADMIN_KEYS = new Set(['administracion', 'ventas', 'flujo-caja', 'no-cobradas', 'fondo-emergencia'])
 const POS_KEYS   = new Set(['pos', 'pos-mesas', 'pos-kitchen', 'pos-venta-directa', 'pos-mis-turnos'])
-const INV_KEYS   = new Set(['inv-hub', 'inv-prov', 'inv-stock', 'inv-stock-ctrl', 'inv-compras', 'inv-recetas'])
+const INV_KEYS   = new Set(['inv-hub', 'inv-prov', 'inv-compras', 'inv-recetas'])
 
 /* ── active-key derived from pathname ──────────────────────────── */
 function deriveActiveKey(pathname) {
   if (pathname.includes('/inventario/proveedores'))       return 'inv-prov'
-  if (pathname.includes('/inventario/stock-control'))     return 'inv-stock-ctrl'
-  if (pathname.includes('/inventario/stock'))             return 'inv-stock'
   if (pathname.includes('/inventario/compras-semanales')) return 'inv-compras'
   if (pathname.includes('/inventario/recipes'))           return 'inv-recetas'
   if (pathname.includes('/inventario'))                   return 'inv-hub'
@@ -100,10 +98,9 @@ const ACCORDIONS = [
     label: 'Inventario',
     icon: PackageOpen,
     items: [
-      { key: 'inv-hub',        label: 'Estado Inventario', icon: PackageOpen  },
+      // #174: una sola entrada; adentro, Resumen · Productos · Platos preparados.
+      { key: 'inv-hub',        label: 'Inventario',        icon: PackageOpen  },
       { key: 'inv-prov',       label: 'Proveedores',       icon: Truck,        feature: 'suppliers' },
-      { key: 'inv-stock',      label: 'Menú',              icon: UtensilsCrossed },
-      { key: 'inv-stock-ctrl', label: 'Control de stock',  icon: Package      },
       { key: 'inv-compras',    label: 'Pedidos',           icon: ShoppingCart, feature: 'weeklyPurchases' },
       { key: 'inv-recetas',    label: 'Recetas',           icon: BookMarked,   feature: 'recipes' },
     ],
@@ -111,7 +108,10 @@ const ACCORDIONS = [
 ]
 
 /* ── Sidebar ────────────────────────────────────────────────────── */
-function Sidebar({ collapsed, onToggle, onClose }) {
+/** Título de grupo del menú lateral (Descubrir, Gestión del local). */
+const SECTION_CAPTION = 'px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[hsl(var(--muted-foreground))]'
+
+function Sidebar({ collapsed, onToggle, onClose, mobile = false }) {
   const { user, userRole, logout, assignedLocalId } = useAuth()
   const { business } = useCurrentBusiness()
   const isSuperAdmin = isSuperAdminRole(userRole)
@@ -181,14 +181,13 @@ function Sidebar({ collapsed, onToggle, onClose }) {
       case 'gestor-observabilidad': navigate('/gestor/observabilidad'); break
       case 'dashboard': navigate(localId ? `/local/${localId}/dashboard` : '/admin', { state: navState }); break
       case 'hr-hub':    if (localId) navigate(`/local/${localId}/rrhh`, { state: navState }); break
+      case 'mi-pos':        if (assignedLocalId) navigate(`/local/${assignedLocalId}/pos`); break
       case 'pos-mesas':     if (localId) navigate(`/local/${localId}/pos`, { state: navState }); break
       case 'pos-kitchen':   if (localId) navigate(`/local/${localId}/pos/cocina`, { state: navState }); break
       case 'pos-venta-directa': if (localId) navigate(`/local/${localId}/pos/venta-directa`, { state: navState }); break
       case 'pos-mis-turnos':    if (localId) navigate(`/local/${localId}/pos/mis-turnos`, { state: navState }); break
       case 'inv-hub':       if (localId) navigate(`/local/${localId}/inventario`, { state: navState }); break
       case 'inv-prov':      if (localId) navigate(`/local/${localId}/inventario/proveedores`, { state: navState }); break
-      case 'inv-stock':     if (localId) navigate(`/local/${localId}/inventario/stock`, { state: navState }); break
-      case 'inv-stock-ctrl': if (localId) navigate(`/local/${localId}/inventario/stock-control`, { state: navState }); break
       case 'inv-compras':   if (localId) navigate(`/local/${localId}/inventario/compras-semanales`, { state: navState }); break
       case 'inv-recetas':   if (localId) navigate(`/local/${localId}/inventario/recipes`, { state: navState }); break
       default:
@@ -214,6 +213,10 @@ function Sidebar({ collapsed, onToggle, onClose }) {
     // RRHH está apagado con `hrModule` (src/lib/v2Features.js): ningún rol lo ve.
     ...(isV2FeatureEnabled('hrModule') && localId && !isWorker ? [{ key: 'hr-hub', label: 'RRHH', icon: Users }] : []),
     ...(!isWorker && localId ? [{ key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] : []),
+    // Fuera de su local (Configuración) el vendedor no tiene las secciones del local y el
+    // menú le quedaba vacío: se le ofrece la vuelta a su punto de venta. `/pos` ya lleva a
+    // Venta directa si el local es al paso.
+    ...(isWorker && !localId && assignedLocalId ? [{ key: 'mi-pos', label: 'Mi punto de venta', icon: Table2 }] : []),
   ]
 
   // Comida al paso (sales_model AL_PASO) o demo legacy por email:
@@ -246,7 +249,7 @@ function Sidebar({ collapsed, onToggle, onClose }) {
           if (s.key === 'inventario') {
             return {
               ...s,
-              items: s.items.filter((i) => i.key === 'inv-stock' || i.key === 'inv-hub' || i.key === 'inv-stock-ctrl'),
+              items: s.items.filter((i) => i.key === 'inv-hub'),
             }
           }
           return s
@@ -264,13 +267,14 @@ function Sidebar({ collapsed, onToggle, onClose }) {
         onClick={() => !isDisabled && goItem(item)}
         title={collapsed ? item.label : undefined}
         disabled={isDisabled}
+        aria-current={isActive ? 'page' : undefined}
         className={cn(
           'w-full flex items-center gap-2.5 px-3 rounded-lg font-medium transition-colors text-left',
           small ? 'py-1.5 text-sm' : 'py-2.5 text-sm',
           isDisabled
             ? 'text-[hsl(var(--muted-foreground))] cursor-not-allowed opacity-50'
             : isActive
-              ? 'bg-[hsl(var(--accent))] text-[hsl(var(--foreground))]'
+              ? 'bg-[hsl(var(--primary)/0.12)] text-[hsl(38,92%,25%)] dark:text-[hsl(38,90%,70%)]'
               : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--foreground))]',
           collapsed && 'justify-center px-0',
         )}
@@ -308,12 +312,14 @@ function Sidebar({ collapsed, onToggle, onClose }) {
             <span className="font-marca text-sm tracking-[0.1em] text-[hsl(var(--foreground))]">AUNARO</span>
           </div>
         )}
+        {/* En el teléfono el menú se abre encima del contenido: este botón lo cierra en vez de contraerlo. */}
         <button
-          onClick={onToggle}
+          type="button"
+          onClick={mobile ? onClose : onToggle}
           className="w-8 h-8 flex items-center justify-center rounded-md text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--accent))] hover:text-[hsl(var(--foreground))] transition-colors shrink-0"
-          aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
+          aria-label={mobile ? 'Cerrar menú' : collapsed ? 'Expandir menú' : 'Contraer menú'}
         >
-          {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+          {mobile ? <X size={18} /> : collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
         </button>
       </div>
 
@@ -341,14 +347,15 @@ function Sidebar({ collapsed, onToggle, onClose }) {
       )}
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 no-scrollbar">
+      {/* F-05: min-h-0 deja que la lista se desplace en vez de quedar tapada por el pie. */}
+      <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-2 no-scrollbar">
         {/* DESCUBRIR */}
         <div className="mb-3">
           <AnimatePresence>
             {discoverItems.length > 0 && !collapsed && (
               <m.p
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                className="px-3 pb-1.5 text-xs text-[hsl(var(--muted-foreground))]"
+                className={SECTION_CAPTION}
               >
                 Descubrir
               </m.p>
@@ -363,13 +370,25 @@ function Sidebar({ collapsed, onToggle, onClose }) {
           )}
         </div>
 
-        {/* Accordions: menú + submenú expansible */}
+        {/* Gestión del local: cada sección es una tarjeta con borde, y sus pantallas
+            cuelgan de una línea guía que se pinta ámbar en la sección activa. */}
+        {localId && visibleAccordions.length > 0 && !collapsed && (
+          <p className={SECTION_CAPTION}>Gestión del local</p>
+        )}
         {localId && visibleAccordions.map((section) => {
           const open = isOpen(section.key)
           const hasActive = activeKey === section.key || section.items.some((i) => activeKey === i.key)
           const Icon = section.icon
           return (
-            <div key={section.key} className="mb-1">
+            <section
+              key={section.key}
+              aria-label={section.label}
+              className={cn(
+                'mb-2 rounded-xl border transition-colors',
+                collapsed ? 'p-1' : 'p-1.5',
+                hasActive ? 'border-[hsl(var(--primary)/0.45)]' : 'border-[hsl(var(--border))]',
+              )}
+            >
               <div className="flex items-center gap-0">
                 <button
                   data-onboarding={`nav-${section.key}`}
@@ -428,19 +447,25 @@ function Sidebar({ collapsed, onToggle, onClose }) {
                     transition={{ duration: 0.22, ease: 'easeInOut' }}
                     className="overflow-hidden"
                   >
-                    <div className="pl-3 py-1 flex flex-col gap-0.5">
+                    <div
+                      data-guia
+                      className={cn(
+                        'ml-4 mt-1 mb-0.5 pl-2 border-l-2 flex flex-col gap-0.5',
+                        hasActive ? 'border-[hsl(var(--primary))]' : 'border-[hsl(var(--border))]',
+                      )}
+                    >
                       {section.items.map((item) => navBtn(item, true))}
                     </div>
                   </m.div>
                 )}
               </AnimatePresence>
-            </div>
+            </section>
           )
         })}
       </nav>
 
       {/* Footer */}
-      <div className="px-2 pb-4 border-t border-[hsl(var(--border))] pt-3">
+      <div className="shrink-0 px-2 pb-4 border-t border-[hsl(var(--border))] pt-3">
         <button
           onClick={logout}
           title={collapsed ? 'Cerrar sesión' : undefined}
@@ -476,7 +501,7 @@ function Sidebar({ collapsed, onToggle, onClose }) {
 }
 
 /* ── TopBar ─────────────────────────────────────────────────────── */
-function TopBar({ localId }) {
+function TopBar({ localId, menuOpen, onOpenMenu }) {
   const { locales } = useLocals()
   const { business } = useCurrentBusiness()
   const { darkMode, setDarkMode } = useTheme()
@@ -500,9 +525,20 @@ function TopBar({ localId }) {
   }, [localId, locState, locales])
 
   return (
-    <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 h-14 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-sm z-10">
-      {/* Left: local name + address */}
-      <div className="min-w-0">
+    <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 min-h-14 py-1.5 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-sm z-10">
+      {/* Left: menú (solo en el teléfono) + local name + address */}
+      <div className="min-w-0 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Abrir menú"
+          aria-expanded={menuOpen}
+          aria-controls="menu-lateral"
+          className="lg:hidden -ml-1 w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))] transition-colors"
+        >
+          <Menu size={20} />
+        </button>
+        <div className="min-w-0">
         {selectedLocal ? (
           <>
             <h1 className="text-sm font-bold text-[hsl(var(--foreground))] leading-tight truncate">
@@ -520,6 +556,7 @@ function TopBar({ localId }) {
         ) : (
           <span className="font-marca text-sm tracking-[0.1em] text-[hsl(var(--foreground))]">AUNARO</span>
         )}
+        </div>
       </div>
 
       {/* Right: el turno del vendedor (solo en su vista) y los ajustes personales */}
@@ -569,6 +606,13 @@ function AppShell() {
   const [mobileOpenPath, setMobileOpenPath] = useState(null)
   const mobileOpen = mobileOpenPath === pathname
   const closeMobile = () => setMobileOpenPath(null)
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined
+    const onKeyDown = (e) => { if (e.key === 'Escape') setMobileOpenPath(null) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [mobileOpen])
   const handleToggle = () => {
     const next = !collapsed
     setCollapsed(next)
@@ -587,30 +631,32 @@ function AppShell() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 z-30 md:hidden"
+            className="fixed inset-0 bg-black/50 z-30 lg:hidden"
             onClick={() => closeMobile()}
           />
         )}
       </AnimatePresence>
 
-      {/* Sidebar — overlay en móvil, sticky en desktop */}
+      {/* Sidebar — overlay en teléfono y tablet (bajo 1024 px, auditoría F-01), fijo en escritorio */}
       <div
+        id="menu-lateral"
         className={cn(
           'fixed inset-y-0 left-0 z-40 transition-transform duration-300 ease-in-out',
-          'md:relative md:z-auto md:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+          'lg:relative lg:z-auto lg:translate-x-0',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
         <Sidebar
           collapsed={mobileOpen ? false : collapsed}
           onToggle={handleToggle}
           onClose={() => closeMobile()}
+          mobile={mobileOpen}
         />
       </div>
 
       {/* Contenido principal */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-[hsl(var(--background))]">
-        <TopBar localId={localId} />
+        <TopBar localId={localId} menuOpen={mobileOpen} onOpenMenu={() => setMobileOpenPath(pathname)} />
         <Outlet />
       </div>
 

@@ -1,9 +1,11 @@
 # Proceso — Compras Semanales
 
-> **Última actualización:** 2026-09-03 — MrCasuela
+> **Última actualización:** 2026-12-27 — MrCasuela (aviso de pantalla apagada)
 > (actualizar esta línea cada vez que se edite el documento)
 
-> **⚠️ Nota de alcance — leer antes de seguir:** este proceso se implementó contra el backend **legacy `Gestflow-backend`** (`/weekly-purchase-orders*`). **Ese endpoint no existe en Backend V2** — se verificó que no hay ningún archivo de rutas equivalente en `Gestflow-Backend-V2/app/api/routes/`. El frontend llama siempre al único backend configurado (`VITE_API_URL`, hoy Backend V2) y **no tiene ningún mecanismo de fallback ni feature flag** para esta pantalla — a diferencia de Rendiciones (`PROCESO_RENDICIONES.md`), que sí está apagada a propósito. **Resultado: hoy, contra el backend en uso, esta pantalla está rota — cualquier acción falla con error de red/404.** Se documenta igual, tal como existe en el código, para que quede registrado qué hace y qué falta para portarlo a V2.
+> **🔴 Pantalla apagada.** Desde el 2026-10-03 «Pedidos» no aparece en el menú de Inventario, y desde el 2026-10-27 (#165) sus rutas tampoco existen: quien escribe `/local/:localId/inventario/compras-semanales` vuelve a su inicio. Bandera: `weeklyPurchases: false` en `src/lib/v2Features.js` (depende también de `suppliers`, apagada). El código se conserva. Lo que sigue describe la pantalla tal como era, para cuando se porte a Backend V2.
+
+> **⚠️ Nota de alcance — leer antes de seguir:** este proceso se implementó contra el backend **legacy `Gestflow-backend`** (`/weekly-purchase-orders*`). **Ese endpoint no existe en Backend V2** — se verificó que no hay ningún archivo de rutas equivalente en `Gestflow-Backend-V2/app/api/routes/`. El frontend llama siempre al único backend configurado (`VITE_API_URL`, hoy Backend V2) y no tiene ningún mecanismo de fallback; por eso la pantalla quedó detrás de la bandera `weeklyPurchases` (ver aviso de arriba). Se documenta igual, tal como existe en el código, para que quede registrado qué hace y qué falta para portarlo a V2.
 
 ---
 

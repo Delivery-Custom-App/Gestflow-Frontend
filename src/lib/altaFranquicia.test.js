@@ -12,7 +12,7 @@ const VALIDO = {
   rut: '76.123.456-7',
   plan: 'professional',
   localName: ' Casa matriz ',
-  dueno: { nombre: 'Ana', apellido: 'Rojas', rut: '', email: 'ana@sushisur.cl', password: 'clave-segura' },
+  dueno: { nombre: 'Ana', apellido: 'Rojas', rut: '', email: 'ana@sushisur.cl', password: 'clave-segura-26' },
 }
 
 beforeEach(() => {

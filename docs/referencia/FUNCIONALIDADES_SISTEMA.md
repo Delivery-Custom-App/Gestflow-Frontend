@@ -1,287 +1,223 @@
-# SibaGestion — Funcionalidades Activas del Sistema
+# AUNARO — Funcionalidades Activas del Sistema Web
 
-> **Versión:** 1.0 · **Fecha:** Junio 2026  
-> Este documento describe las funcionalidades disponibles en el sistema actualmente operativo.
+> **Versión:** 2.0 · **Última actualización:** 2026-12-28 — MrCasuela (arreglos de la auditoría de noviembre / #189: sesión ante caídas del servidor, locales del dueño, regla de contraseña, propina, boleta de la mesa, carrito guardado, propinas en la caja, precio bajo el costo, menú bajo 1024 px)
+> Este documento describe las funcionalidades disponibles hoy en la web (rama Develop, contra Backend V2). Lo apagado se lista en §10. El resumen de módulos está en [`FUNCIONALIDADES.md`](FUNCIONALIDADES.md).
 
 ---
 
 ## Índice
 
 1. [Acceso y Roles](#1-acceso-y-roles)
-2. [Selección de Local](#2-selección-de-local)
+2. [Inicio y selección de local](#2-inicio-y-selección-de-local)
 3. [Dashboard](#3-dashboard)
-4. [POS — Mesas y Órdenes](#4-pos--mesas-y-órdenes)
-5. [Vista Cocina](#5-vista-cocina)
+4. [Punto de venta](#4-punto-de-venta)
+5. [Turnos y caja](#5-turnos-y-caja)
 6. [Inventario](#6-inventario)
-7. [Administración y Finanzas](#7-administración-y-finanzas)
-8. [Gestión de Usuarios](#8-gestión-de-usuarios)
-9. [Onboarding — Tutorial Guiado](#9-onboarding--tutorial-guiado)
-10. [Interfaz y Experiencia de Usuario](#10-interfaz-y-experiencia-de-usuario)
+7. [Administración](#7-administración)
+8. [Usuarios y máquinas POS](#8-usuarios-y-máquinas-pos)
+9. [Onboarding e interfaz](#9-onboarding-e-interfaz)
+10. [Apagado o eliminado](#10-apagado-o-eliminado)
 11. [Matriz de Acceso por Rol](#11-matriz-de-acceso-por-rol)
 
 ---
 
 ## 1. Acceso y Roles
 
-El sistema cuenta con autenticación segura vía backend local y cuatro niveles de acceso:
+Autenticación con correo y contraseña contra Backend V2 (JWT). Cinco roles; en pantalla se ven con estos nombres:
 
 | Rol | Descripción |
 |---|---|
-| **SUPERADMIN** | Acceso total al sistema. Gestiona locales, usuarios y todos los módulos. |
-| **ADMIN** | Acceso completo al local asignado: dashboard, POS, inventario y administración. |
-| **EMPLEADO** | Solo la pantalla de venta de su local: Gestión de Mesas (local con mesas) o Venta directa (comida al paso). No ve Finanzas, Inventario, RRHH ni Cocina. |
-| **CAJERO** | Igual que EMPLEADO. |
+| **Superadmin** | Plataforma completa (`/gestor/*`): negocios, resumen global, usuarios, auditoría, observabilidad. No entra a las pantallas de un local (su árbol de rutas solo tiene `/gestor/*` y Configuración). |
+| **Admin Negocio** (dueño) | Todos los locales de su negocio: Inicio, Usuarios, Máquinas POS y cada local completo. |
+| **Admin** (encargado) | Un solo local asignado: Dashboard, Administración, Inventario, Usuarios de su local y punto de venta. En un local con mesas no vende (no abre ni cobra pedidos). |
+| **Empleado** | Solo el punto de venta de su local: Gestión de Mesas (local con mesas) o Venta directa (comida al paso), y «Mis turnos». No ve Administración ni Inventario. |
+| **Cajero** | Igual que Empleado. |
 
 **El usuario puede:**
 - Iniciar y cerrar sesión con email y contraseña
-- Acceder solo a las secciones habilitadas para su rol
-- Mantener la sesión activa entre visitas
+- Acceder solo a las secciones habilitadas para su rol (un Admin o un vendedor que cambia la URL a otro local vuelve al suyo; un dueño que escribe el id de un local que no es suyo vuelve a «Inicio» con «Ese local no existe o no es tuyo»)
+- Mantener la sesión activa entre visitas (la renovación de sesión se pierde al recargar la página, por seguridad). Una caída breve del servidor no cierra la sesión: solo la cierra un 401, 403 o 404; sin conexión se muestra «No hay conexión con el servidor» y se reintenta sola cada 10 segundos
+- Cambiar su contraseña en Configuración, y cambiarla obligatoriamente cuando el sistema lo pide. La nueva lleva al menos 8 caracteres, una letra y un número, no puede ser de las más comunes ni la actual, y se avisa antes de enviarla
 
 ---
 
-## 2. Selección de Local
+## 2. Inicio y selección de local
 
-> Disponible para: **SUPERADMIN**
-
-Al ingresar, el SUPERADMIN ve una grilla con todos los locales registrados en el sistema. Desde ahí puede:
-
-- Ver todos sus locales de un vistazo
-- Seleccionar un local para comenzar a gestionarlo
-- Cambiar de local en cualquier momento desde el encabezado
-
-Los roles ADMIN, EMPLEADO y CAJERO acceden directamente al local que tienen asignado.
+- **Admin Negocio:** «Inicio» (`/admin`) con la grilla de sus locales y los indicadores del negocio; entra a un local para gestionarlo. Puede crear locales.
+- **Superadmin:** «Gestor de Negocios» (`/gestor`) con los negocios y sus locales (ver [`../manuales/MANUAL_GESTOR_NEGOCIOS.md`](../manuales/MANUAL_GESTOR_NEGOCIOS.md)).
+- **Admin, Empleado y Cajero** entran directo al local que tienen asignado.
 
 ---
 
 ## 3. Dashboard
 
-> Disponible para: **SUPERADMIN, ADMIN**
+> Disponible para: **Admin Negocio, Admin** (ítem «Dashboard» dentro de un local)
 
-Panel de control con métricas en tiempo real del local seleccionado.
+**Indicadores:**
+- Ventas de hoy y de los últimos 7 días
+- Ticket promedio
+- Pedidos cancelados
+- Total de productos y cuántos están en estado óptimo, bajo y crítico
+- Valor total del inventario
 
-**Indicadores financieros:**
-- Ventas totales del día y del mes
-- Ticket promedio por orden
-- Tasa de cancelación de órdenes (%)
-- Hora pico del día (franja horaria con más actividad)
-- Mesa más activa del día
-
-**Comparativos:**
-- Ventas de esta semana vs. semana anterior (con variación porcentual)
-- Desglose de métodos de pago del mes (efectivo, débito, crédito, transferencia)
-- Gráfico de tendencia de ingresos de los últimos 7 días
-
-**Inventario (resumen):**
-- Total de productos registrados
-- Cantidad de productos en estado óptimo, bajo y crítico
-- Valor total del inventario en pesos
-- Gráfico de distribución de stock por estado
+**Gráficos:** resumen financiero, inventario, ventas por día, comparativo semanal y distribución por medio de pago.
 
 ---
 
-## 4. POS — Mesas y Órdenes
+## 4. Punto de venta
 
-> Disponible para: **SUPERADMIN, ADMIN, EMPLEADO, CAJERO**
+> Disponible para: **Admin Negocio, Admin, Empleado, Cajero** (en un local con mesas, el Admin no abre ni cobra pedidos)
 
-Módulo principal de operación del restaurante.
+Ver el proceso completo en [`../proceso/PROCESO_VENTA.md`](../proceso/PROCESO_VENTA.md).
 
-### 4.1 Gestión de Mesas
+### 4.1 Gestión de Mesas (local con mesas)
 
-- Ver todas las mesas del local con estado visual en tiempo real:
-  - **Verde** → Libre
-  - **Naranja** → Ocupada (con orden activa)
-  - **Rojo** → En cobro
-- Crear mesas nuevas (nombre, capacidad, zona, tipo: salón o delivery)
-- Editar mesas existentes
-- Ver KPIs del salón: mesas libres, ocupadas, en cobro y ocupación promedio
+- Grilla de mesas con su estado (disponible / ocupada), números arriba y filtros; se actualiza sola cada 30 segundos
+- Crear mesas (nombre, capacidad, zona), editarlas y darlas de baja; las dadas de baja se ven aparte y se pueden reactivar
+- Juntar mesas en un grupo y separarlas
+- Traspasar mesas de un mesero a otro
+- Abrir una mesa, agregar productos y ver o imprimir la comanda (solo lleva lo que se prepara en cocina; si no hay nada que preparar, lo explica)
+- Cobrar en efectivo o con tarjeta (MercadoPago Point: débito o crédito), con propina opcional (solo enteros, no mayor que el consumo); si la mesa tiene dos pedidos se cobran de a uno. Si el turno no tiene máquina de cobro, solo se ofrece efectivo
+- Al cobrar se imprime la boleta que arma el backend con los datos del negocio; si no responde, una plantilla local
+- Liberar una mesa sin cobrar, con motivo (cancela lo no cobrado)
 
-### 4.2 Gestión de Órdenes
+### 4.2 Venta directa (comida al paso)
 
-- Crear una orden al seleccionar una mesa libre
-- Agregar productos del menú con cantidad y comentarios especiales
-- Incorporar ítems adicionales a una orden ya activa
-- Cambiar el estado de la orden manualmente:
-  - Pendiente → En Cocina → Lista → Completada
-- Cancelar una orden en cualquier momento
-- Seleccionar método de pago al cerrar: **Efectivo, Débito, Crédito o Transferencia**
-- Procesar el cobro y liberar la mesa automáticamente
+- Productos del local, carrito y cobro en un paso; el carrito sobrevive a una recarga de la pestaña (se guarda por local y turno)
+- El stock no bloquea la venta: si no alcanza, se avisa que habrá que recontar
+- «Pedidos sin cobrar» del turno, para cobrarlos o cancelarlos
+- Boleta impresa desde el navegador
+
+### 4.3 Configurar POS
+
+- Administrar los lectores del local. La cuenta de MercadoPago es del negocio: el dueño la conecta o desconecta en «Máquinas POS»
 
 ---
 
-## 5. Vista Cocina
+## 5. Turnos y caja
 
-> Disponible para: **SUPERADMIN, ADMIN**
+> Abrir y cerrar: **Admin Negocio, Admin**. Iniciar y terminar el propio turno: quien vende.
 
-Panel de visualización pensado para el equipo de cocina (KDS — Kitchen Display System).
+Ver el detalle en [`../proceso/PROCESO_CAJA_APERTURA_CIERRE.md`](../proceso/PROCESO_CAJA_APERTURA_CIERRE.md).
 
-**La cocina puede:**
-- Ver todas las órdenes activas del local ordenadas por hora de llegada
-- Identificar el estado de cada orden mediante color:
-  - **Gris** → Nueva orden (pendiente)
-  - **Naranja** → En preparación
-  - **Rojo** → Demorada (más de 15 minutos en preparación)
-  - **Verde** → Lista para servir
-- Avanzar el estado de cada orden: **Nueva → En Cocina → Lista**
-- Ver el tiempo transcurrido de cada orden (cronómetro en vivo)
-- Filtrar órdenes por estado o buscar por número de orden / mesa
-- Ver el tipo de servicio de cada pedido (Dine In, Take Away, Delivery)
-- Consultar métricas en pantalla: total de órdenes nuevas, en cocina, demoradas y listas
+- El vendedor inicia su turno al entrar al punto de venta (sin efectivo) y lo termina al irse; en restaurante elige con qué máquina POS cobra, y si el local no tiene ninguna inicia el turno solo para efectivo
+- Administración → **Caja y turnos**: abrir turno de caja con el efectivo inicial, registrar retiros, gastos e ingresos, liberar la máquina de un vendedor o forzar el término de su turno, y cerrar con arqueo (conteo por billetes y monedas, nota si no cuadra, comprobante). El cierre, el comprobante y los resúmenes muestran las propinas por medio de pago; un turno ya terminado se ve como «Terminado»
+- Con la bandera `cajaFisicaManda` encendida (apagada por defecto): el encargado o el dueño abre y cierra la caja física contando el efectivo; el cierre va en dos pasos; Caja y turnos se divide en Hoy · Historial · Cajas y máquinas. Avisa si una caja quedó abierta desde un día anterior, y los turnos viejos sin apertura se cierran desde su resumen
+- **Mis turnos** (vendedor): sus turnos con fecha, horas y total vendido, y el resumen de cada uno
 
 ---
 
 ## 6. Inventario
 
-> Disponible para: **SUPERADMIN, ADMIN**
+> Disponible para: **Admin Negocio, Admin**
 
-### 6.1 Control de Stock
+Una sola sección con tres partes:
 
-- Ver lista completa de productos con stock actual y estado de alerta
-- Filtrar por categoría, nombre o estado (Óptimo / Bajo / Crítico)
-- Ver detalle de cada producto: stock actual, mínimo, proveedor, valor unitario e historial de movimientos
-- Crear productos nuevos
-- Ajustar stock manualmente (agregar o restar cantidades)
-- Editar precio unitario
-- Activar o desactivar productos
+### 6.1 Resumen
+- KPIs, por reponer y mermas de la semana, distribución del stock
+- «Hay que reponer», con «Sumar unidades»
+- Movimientos del día y los más vendidos de la semana
 
-### 6.2 Proveedores
+### 6.2 Productos
+- Tabla con producto (y categoría), precio, costo, stock actual, mínimo, máximo, nivel crítico, valor total, estado y «En venta»
+- Filtros Todos · Óptimo · Bajo · Crítico con su cantidad, búsqueda y categoría, de a 10 por página
+- «Nuevo producto» y «Editar producto», con precio de venta aparte del costo; si el precio queda bajo el costo, se avisa sin bloquear
+- «En venta» cambia solo el local actual
+- Historial del stock de cada producto (incluye lo que faltó en una venta sin stock)
 
-- Listar todos los proveedores activos
-- Ver KPIs por proveedor: insumos comprados, costo mensual, tiempo promedio de entrega y órdenes pendientes
-- Crear proveedor nuevo (nombre, contacto, email, teléfono, categoría, términos de pago)
-- Editar información del proveedor
-- Consultar historial de compras por proveedor
-
-### 6.3 Pedidos de Compra Semanales
-
-- Ver y gestionar órdenes de compra por semana
-- Crear una orden de compra: seleccionar proveedor, agregar ítems con cantidad y precio
-- Editar órdenes en borrador (agregar/quitar líneas, cambiar cantidades)
-- Enviar la orden al proveedor (cambia estado a "Enviada")
-- Registrar la recepción del pedido con posibilidad de ajustar cantidades reales recibidas
-- Ver comparativo entre semanas y proveedores (variaciones de precio y volumen)
-
-**Estados de una orden de compra:** Borrador → Enviada → Recibida → Completada / Cancelada
-
-### 6.4 Recetas del Menú
-
-- Ver todas las recetas activas del local
-- Crear receta: nombre, categoría, ingredientes con cantidades, precio de venta y margen de ganancia
-- Editar receta o cambiar su estado activo/inactivo
-- Ver KPIs de recetas: costo promedio, margen de ganancia promedio
-- **Descuento automático de stock** de ingredientes al completar una orden con esa receta
+### 6.3 Platos preparados
+- Tarjetas con precio, costo, margen y «En venta»
+- Nuevo plato preparado, editar y quitar del menú
+- No llevan stock por unidades
 
 ---
 
-## 7. Administración y Finanzas
+## 7. Administración
 
-> Disponible para: **SUPERADMIN, ADMIN** (y parcialmente CAJERO en gastos/transferencias)
+> Disponible para: **Admin Negocio, Admin**
 
 ### 7.1 Ventas
+- Ventas de hoy por medio de pago, tendencia de 7 días y top de productos
+- Resumen del día de las cajas, con las propinas de hoy por medio de pago (con la caja física mandando, también las ventas en otros medios)
+- Detalle de órdenes de hoy (solo las cobradas), con su boleta
 
-- Ver el listado completo de órdenes completadas con monto, mesa, método de pago y hora de cierre
-- Buscar y filtrar órdenes por fecha, método de pago o monto
+### 7.2 Caja y turnos
+- Ver §5
 
-### 7.2 Rendiciones
+### 7.3 Mesas no cobradas
+- Lo que quedó sin cobrar al cerrar la caja, los pedidos de mostrador que vencieron y las mesas liberadas por el administrador
+- Filtro por días (por defecto hoy) y total del rango; el dueño puede cambiar de local
 
-- Ver el resumen de dinero en caja (calculado a partir de órdenes completadas)
-- Registrar transferencias de dinero al dueño o administrador (monto, fecha, método, comentarios)
-- Crear y registrar gastos del local por categoría:
-  - Insumos, Servicios, Mantenimiento, Personal, Otros
-- Aprobar o rechazar gastos registrados por otros usuarios
-- Ver el estado de cada gasto: Pendiente / Aprobado / Rechazado
+### 7.4 Fondo de emergencia
+- Monto fijo, saldo, gastos y reposiciones con fecha, correcciones e historial por páginas
+- Lo manejan el dueño y el encargado
 
-### 7.3 Flujo de Caja
-
-- Ver el resumen de movimientos del período seleccionado:
-  - Dinero entrante (ventas completadas)
-  - Dinero saliente (gastos y transferencias)
-  - Saldo neto resultante
-- Comparar el flujo actual con el período anterior
-
-### 7.4 Reportes de Ventas
-
-- Producto más vendido y bebestible más vendido del período
-- Top 5 productos por unidades vendidas y por ingresos generados
-- Desglose de ventas por categoría de menú
-- Desglose por método de pago
-- Filtros por período: diario, semanal, mensual con comparativo vs. período anterior
-
-### 7.5 Alertas
-
-- Ver alertas activas del sistema en tiempo real:
-  - Stock crítico
-  - Órdenes atrasadas en cocina
-  - Transferencias pendientes
-  - Gastos sin aprobar
-  - Mesas abiertas al cierre del día
-- Resolver alertas (marcar como leído o completar la acción requerida)
-- Badge de alerta en el encabezado con conteo de pendientes
-
-### 7.6 Metas y Bonos
-
-- Crear metas de ventas mensuales para el local
-- Ver el progreso hacia la meta: monto objetivo, monto actual, porcentaje completado y días restantes
-- Consultar el cálculo de bonos asociado al cumplimiento de la meta
-- Editar metas existentes
+### 7.5 Reportes POS
+- Producto más vendido, ventas y top 5 del mes en curso, en `/local/:localId/pos/reportes` (sin ítem en el menú; ver [`../manuales/MANUAL_POS_COMPLEMENTARIO.md`](../manuales/MANUAL_POS_COMPLEMENTARIO.md))
 
 ---
 
-## 8. Gestión de Usuarios
+## 8. Usuarios y máquinas POS
 
-> Disponible para: **SUPERADMIN**
+> Usuarios: **Admin Negocio** (todos sus locales) y **Admin** (su local). Usuarios de la plataforma: **Superadmin** (`/gestor/usuarios`). Máquinas POS: **Admin Negocio**.
 
-- **Crear usuario:** definir nombre, email, contraseña, rol y local asignado
-- **Listar usuarios** agrupados por local, con nombre, correo, rol y estado
-- **Eliminar usuario** del sistema (se elimina tanto del registro como de la autenticación)
-- **Editar usuario:** cambiar nombre, teléfono, rol o estado activo/inactivo
+- **Crear usuario:** nombre, email, contraseña, rol y local asignado
+- **Listar usuarios** con nombre, correo, rol y estado; desactivar y reactivar
+- **Máquinas POS:** máquinas por local con su caja física, proveedor, terminal y ocupación; terminales sin registrar; registrar en un local y mover a otro local
 
 ---
 
-## 9. Onboarding — Tutorial Guiado
+## 9. Onboarding e interfaz
 
-Al ingresar por primera vez, el sistema activa automáticamente un tour interactivo paso a paso adaptado al rol del usuario.
+Al ingresar por primera vez se activa un tour paso a paso adaptado al rol:
 
 | Rol | Pasos del tour |
 |---|---|
-| **SUPERADMIN** | Tus Locales → Dashboard → Gestión de Usuarios → Administración → POS → Inventario |
-| **ADMIN** | Ventas del Día → Administración → POS → Inventario |
-| **EMPLEADO / CAJERO** | Mesas del Local → Vista Cocina |
+| **Superadmin** | Inicio → Dashboard del Local → Gestión de Usuarios → Administración → POS Restaurante → Inventario |
+| **Admin Negocio / Admin** | Administración → POS Restaurante → Inventario |
+| **Empleado / Cajero** | Mesas del Local |
 
-**El usuario puede:**
-- Navegar entre pasos con "Siguiente" o haciendo clic en el área oscurecida
-- Saltar el tour completo en cualquier momento
-- **Repetir el tour cuando quiera** usando el botón "Ver tutorial" en el menú lateral
+- Se puede avanzar con «Siguiente» o saltar el tour. Hoy no hay botón para repetirlo
+- **Modo oscuro / claro** con interruptor, guardado en el navegador
+- **Menú lateral por secciones**; bajo 1024 px (teléfono y tablet) se abre con el botón de menú, y la lista se desplaza si no cabe
+- **Diseño responsive** para escritorio, tablet y móvil
+- **Navegación contextual:** el menú muestra solo las secciones del local activo y del rol
+- **Errores:** los de validación (422) se muestran en castellano y por campo, sin el HTML del proxy; ante un error de red, «Comprobar conexión» avisa si ya hay conexión (no repite la acción que falló)
+- **Accesibilidad:** el error del login se anuncia a los lectores de pantalla
 
 ---
 
-## 10. Interfaz y Experiencia de Usuario
+## 10. Apagado o eliminado
 
-- **Modo oscuro / claro** con toggle en la barra superior, preferencia guardada entre sesiones
-- **Sidebar colapsable** con animación suave; en móvil se convierte en drawer lateral
-- **Diseño responsive** adaptado a escritorio, tablet y móvil
-- **Navegación contextual:** el menú muestra solo las secciones del local activo
-- **Indicadores visuales** consistentes: badges de estado, gráficos, barras de progreso y alertas por color
-- **Feedback inmediato** en cada acción: notificaciones de éxito y error, estados de carga
-- **Accesos rápidos** en la barra superior: alertas pendientes y cambio de modo visual
+| Qué | Estado | Bandera (`src/lib/v2Features.js`) |
+|---|---|---|
+| Vista Cocina (KDS) | Apagada; la comanda se ve desde la mesa | `kitchenView: false` |
+| Recetas | Apagadas; el inventario se lleva por unidades | `recipes: false` |
+| RRHH | Apagado por decisión de producto | `hrModule: false` |
+| Proveedores | Apagado (falta en Backend V2) | `suppliers: false` |
+| Pedidos de compra semanales | Apagado (falta en Backend V2) | `weeklyPurchases: false` |
+| Pagos divididos | Apagado (falta en Backend V2) | `splitPayments: false` |
+| Rendiciones, Flujo de caja antiguo, Alertas, Metas y Bonos | Eliminados de la web el 2026-09-13; sus direcciones llevan a Ventas | — |
 
 ---
 
 ## 11. Matriz de Acceso por Rol
 
-| Módulo / Funcionalidad | SUPERADMIN | ADMIN | EMPLEADO | CAJERO |
+| Módulo / Funcionalidad | Superadmin | Admin Negocio | Admin | Empleado / Cajero |
 |---|:---:|:---:|:---:|:---:|
-| Selección y gestión de locales | ✅ | — | — | — |
-| Dashboard con métricas | ✅ | ✅ | — | — |
-| POS: mesas y órdenes | ✅ | ✅ | ✅ | ✅ |
-| Vista cocina | ✅ | ✅ | — | — |
-| Inventario completo | ✅ | ✅ | — | — |
-| Reportes de ventas | ✅ | ✅ | — | — |
-| Flujo de caja y rendiciones | ✅ | ✅ | — | — |
-| Alertas administrativas | ✅ | ✅ | — | — |
-| Metas y bonos | ✅ | ✅ | — | — |
-| Gestión de usuarios | ✅ | — | — | — |
+| Gestor de negocios (`/gestor/*`) | ✅ | — | — | — |
+| Inicio con sus locales | — | ✅ | — | — |
+| Dashboard del local | — | ✅ | ✅ | — |
+| Punto de venta (mesas o venta directa) | — | ✅ | ✅ (en restaurante no vende) | ✅ |
+| Mis turnos | — | — | — | ✅ |
+| Caja y turnos (abrir, cerrar, arqueo) | — | ✅ | ✅ | — |
+| Inventario | — | ✅ | ✅ | — |
+| Ventas, Mesas no cobradas, Fondo de emergencia | — | ✅ | ✅ | — |
+| Usuarios | ✅ (plataforma) | ✅ (su negocio) | ✅ (su local) | — |
+| Máquinas POS | — | ✅ | — | — |
+| Conectar cuenta de MercadoPago | — | ✅ | — | — |
 | Tutorial interactivo | ✅ | ✅ | ✅ | ✅ |
 
 ---
 
-*SibaGestion — Sistema de Gestión para Restaurantes*
+*AUNARO — Sistema de Gestión para Restaurantes*

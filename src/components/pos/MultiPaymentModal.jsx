@@ -6,7 +6,7 @@ import {
   getSplitPaymentSummary,
   updateSplitPayment,
 } from '../../lib/apiClient'
-import { createPointCharge, getPointOrderStatus, cancelPointCharge } from '../../lib/cobroTarjeta'
+import { createPointCharge, getPointOrderStatus, cancelarCobroEnTerminal } from '../../lib/cobroTarjeta'
 import TicketModal from './TicketModal'
 
 const PAYMENT_METHODS = [
@@ -115,7 +115,7 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
         } else if (status.point_charge_expired) {
           stopPolling()
           setPointIntent(null)
-          setError('No detectamos el pago en la terminal. Verificá el monto y volvé a cobrar.')
+          setError('No detectamos el pago en la terminal. Verifica el monto y vuelve a cobrar.')
         }
       } catch {
         // ignorar errores de red durante polling
@@ -212,10 +212,11 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
   const handlePointCancel = async () => {
     if (!pointIntent) return
     stopPolling()
-    try {
-      await cancelPointCharge(order.id)
-    } catch {
-      // ignorar — la orden puede ya estar cancelada
+    const { cancelado, mensaje } = await cancelarCobroEnTerminal(order.id)
+    if (!cancelado) {
+      // #131: el cobro sigue vivo en la terminal; se sigue esperando su resultado.
+      setPointIntent((actual) => ({ ...actual, aviso: mensaje }))
+      return
     }
     setPointIntent(null)
   }
@@ -275,6 +276,9 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
                 <p className="text-xs text-blue-600">
                   {POINT_STATE_LABEL[pointIntent.terminalState] || 'Conectando...'}
                 </p>
+                {pointIntent.aviso && (
+                  <p role="alert" className="mt-1 text-xs text-amber-800">{pointIntent.aviso}</p>
+                )}
               </div>
             </div>
             <button
@@ -291,7 +295,7 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
           <div className="mx-6 mt-3 flex items-center justify-between px-4 py-3 rounded-xl bg-green-50 border border-green-200">
             <div>
               <p className="text-sm font-semibold text-green-800">Pago aprobado</p>
-              <p className="text-xs text-green-600">Podés imprimir la boleta ahora</p>
+              <p className="text-xs text-green-600">Puedes imprimir la boleta ahora</p>
             </div>
             <div className="flex items-center gap-2">
               <button

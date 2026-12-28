@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import MercadoPagoModal from './MercadoPagoModal'
-import { createPointCharge, MENSAJE_HAULMER } from '../../lib/cobroTarjeta'
+import { cancelarCobroEnTerminal, createPointCharge, getPointOrderStatus, MENSAJE_HAULMER } from '../../lib/cobroTarjeta'
 import { completeOrderCash, updateOrderFields } from '../../lib/salesApi'
 
 vi.mock('../../lib/cobroTarjeta', async (importOriginal) => ({
@@ -11,6 +11,7 @@ vi.mock('../../lib/cobroTarjeta', async (importOriginal) => ({
   createPointCharge: vi.fn(),
   getPointOrderStatus: vi.fn(() => Promise.resolve({ order_status: 'OPEN' })),
   cancelPointCharge: vi.fn(),
+  cancelarCobroEnTerminal: vi.fn(),
 }))
 vi.mock('../../lib/salesApi', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -88,5 +89,122 @@ describe('MercadoPagoModal · seguir el charge_id (T-65)', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(createPointCharge).toHaveBeenCalledTimes(2)
     expect(await screen.findByText(/Esperando que el cliente pase la tarjeta/)).toBeInTheDocument()
+  })
+
+  describe('#131 · cancelar un cobro que ya está en la terminal', () => {
+    const AVISO = 'El cobro ya está en la terminal y Mercado Pago no deja cancelarlo desde aquí. Cancélalo en el lector (o espera a que venza): si el cliente paga, la venta se registra.'
+
+    beforeEach(() => { getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN' }) })
+
+    async function enviarYCancelar(user) {
+      createPointCharge.mockResolvedValue({ charge_id: 'c-1', message: 'Esperando que el cliente pase la tarjeta...' })
+      montar()
+      await user.click(screen.getByRole('button', { name: /MercadoPago Point/ }))
+      const boton = await screen.findByRole('button', { name: 'Cancelar pago en terminal' })
+      const consultasAntes = getPointOrderStatus.mock.calls.length
+      await user.click(boton)
+      return consultasAntes
+    }
+
+    it('con el 409 muestra el aviso, se queda en la pantalla de cobro y sigue consultando', async () => {
+      cancelarCobroEnTerminal.mockResolvedValue({ cancelado: false, mensaje: AVISO })
+      const user = userEvent.setup()
+      const consultasAntes = await enviarYCancelar(user)
+
+      expect(cancelarCobroEnTerminal).toHaveBeenCalledWith('o-1')
+      expect(await screen.findByRole('alert')).toHaveTextContent(AVISO)
+      // Sigue en la espera: no vuelve a «elegir pago» (no se ofrece cobrar de nuevo).
+      expect(screen.getByText('Terminal activa')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Efectivo/ })).not.toBeInTheDocument()
+      // Vuelve a consultar el estado del cobro después de intentar cancelar.
+      await vi.waitFor(() => expect(getPointOrderStatus.mock.calls.length).toBeGreaterThan(consultasAntes))
+    })
+
+    it('si después el cliente paga, la venta se registra como aprobada', async () => {
+      cancelarCobroEnTerminal.mockResolvedValue({ cancelado: false, mensaje: AVISO })
+      const user = userEvent.setup()
+      await enviarYCancelar(user)
+      getPointOrderStatus.mockResolvedValue({ order_status: 'COMPLETED' })
+      expect(await screen.findByText('Pago detectado', {}, { timeout: 5000 })).toBeInTheDocument()
+    })
+
+    it('si se canceló (200), vuelve a elegir el método como siempre', async () => {
+      cancelarCobroEnTerminal.mockResolvedValue({ cancelado: true })
+      const user = userEvent.setup()
+      await enviarYCancelar(user)
+      expect(await screen.findByRole('button', { name: /Efectivo/ })).toBeInTheDocument()
+      expect(screen.queryByText('Terminal activa')).not.toBeInTheDocument()
+    })
+  })
+})
+
+describe('MercadoPagoModal · el cobro sigue vivo en la máquina (#160)', () => {
+  it('al abrir, si la máquina ya tiene el cobro, vuelve a la espera y no ofrece Efectivo', async () => {
+    getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN', point_charge_active: true })
+    montar()
+    expect(await screen.findByText('Ya hay un cobro con tarjeta en la máquina para este pedido. Esperando que el cliente pague.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Efectivo/ })).not.toBeInTheDocument()
+  })
+
+  it('al abrir, si el pedido ya se pagó con tarjeta, muestra el pago detectado', async () => {
+    getPointOrderStatus.mockResolvedValue({ order_status: 'COMPLETED', point_charge_active: false })
+    montar()
+    expect(await screen.findByText('Pago detectado')).toBeInTheDocument()
+  })
+
+  it('mientras espera la tarjeta, avisa antes de recargar o cerrar la página', async () => {
+    getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN', point_charge_active: true })
+    montar()
+    await screen.findByText('Terminal activa')
+    const evento = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(evento)
+    expect(evento.defaultPrevented).toBe(true)
+  })
+
+  it('si el cobro se cancela en la máquina, vuelve a elegir pago y lo dice', async () => {
+    getPointOrderStatus.mockResolvedValueOnce({ order_status: 'OPEN', point_charge_active: true })
+      .mockResolvedValue({ order_status: 'OPEN', point_charge_active: false, payment_status: 'CANCELLED' })
+    montar()
+    expect(await screen.findByRole('status', {}, { timeout: 5000 })).toHaveTextContent('El cobro ya no está en la máquina (se canceló)')
+    expect(screen.getByRole('button', { name: /Efectivo/ })).toBeInTheDocument()
+  })
+
+  it('un solo «sin cobro» no basta: si enseguida llega el pago, termina en éxito y no ofrece Efectivo', async () => {
+    getPointOrderStatus.mockResolvedValueOnce({ order_status: 'OPEN', point_charge_active: true })
+      .mockResolvedValueOnce({ order_status: 'OPEN', point_charge_active: false })
+      .mockResolvedValue({ order_status: 'COMPLETED', point_charge_active: false })
+    montar()
+    expect(await screen.findByText('Pago detectado', {}, { timeout: 8000 })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Efectivo/ })).not.toBeInTheDocument()
+  }, 12000)
+
+  it('dos consultas seguidas sin cobro devuelven a elegir pago', async () => {
+    getPointOrderStatus.mockResolvedValueOnce({ order_status: 'OPEN', point_charge_active: true })
+      .mockResolvedValue({ order_status: 'OPEN', point_charge_active: false })
+    montar()
+    expect(await screen.findByRole('status', {}, { timeout: 8000 })).toHaveTextContent('El cobro ya no está en la máquina')
+    expect(screen.getByRole('button', { name: /Efectivo/ })).toBeInTheDocument()
+  }, 12000)
+
+  it('«Ya lo cancelé en la máquina» vuelve a consultar y habilita el Efectivo', async () => {
+    const AVISO = 'El cobro ya está en la terminal y Mercado Pago no deja cancelarlo desde aquí.'
+    createPointCharge.mockResolvedValue({ charge_id: 'c-1', message: 'Esperando que el cliente pase la tarjeta...' })
+    cancelarCobroEnTerminal.mockResolvedValue({ cancelado: false, mensaje: AVISO })
+    getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN', point_charge_active: true })
+    const user = userEvent.setup()
+    montar()
+    await user.click(screen.getByRole('button', { name: /MercadoPago Point/ }))
+    await user.click(await screen.findByRole('button', { name: 'Cancelar pago en terminal' }))
+    const yaCancele = await screen.findByRole('button', { name: 'Ya lo cancelé en la máquina' })
+
+    // Todavía vivo: lo dice y sigue esperando.
+    await user.click(yaCancele)
+    expect(await screen.findByRole('alert')).toHaveTextContent('La máquina todavía tiene el cobro activo')
+    expect(screen.getByText('Terminal activa')).toBeInTheDocument()
+
+    getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN', point_charge_active: false })
+    await user.click(screen.getByRole('button', { name: 'Ya lo cancelé en la máquina' }))
+    expect(await screen.findByRole('button', { name: /Efectivo/ })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Listo: la máquina ya no tiene el cobro')
   })
 })
