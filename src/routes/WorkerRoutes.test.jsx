@@ -61,9 +61,9 @@ describe('WorkerRoutes — local con mesas', () => {
     expect(await screen.findByText('pantalla-mesas')).toBeInTheDocument()
   })
 
-  it('conserva el detalle de una mesa', async () => {
+  it('auditoría B-10: el detalle de mesa por dirección lleva al plano de mesas (#170)', async () => {
     abrir(LOCAL_MESAS, `/local/${LOCAL_MESAS}/pos/mesa/m-1`)
-    expect(await screen.findByText('pantalla-detalle-mesa')).toBeInTheDocument()
+    expect(await screen.findByText('pantalla-mesas')).toBeInTheDocument()
   })
 
   it.each([

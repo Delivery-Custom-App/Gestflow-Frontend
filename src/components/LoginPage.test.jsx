@@ -23,7 +23,8 @@ const CORREO_INVALIDO = {
     input: 'juan@gmail',
   }],
 }
-const MENSAJE_CORREO_INVALIDO = 'email: value is not a valid email address: The part after the @-sign is not valid. It should have a period.'
+// Auditoría C-04: el 422 de FastAPI se dice en castellano.
+const MENSAJE_CORREO_INVALIDO = 'El correo no tiene un formato válido (ejemplo: nombre@dominio.cl).'
 
 describe('LoginPage · errores del backend', () => {
   beforeEach(() => {
@@ -58,6 +59,8 @@ describe('LoginPage · errores del backend', () => {
     await entrar(user, 'juan@gmail')
 
     expect(await screen.findByText(MENSAJE_CORREO_INVALIDO)).toBeInTheDocument()
+    // Auditoría F-08: el lector de pantalla anuncia el error.
+    expect(screen.getByRole('alert')).toHaveTextContent(MENSAJE_CORREO_INVALIDO)
     expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
     // La petición salió con el correo tal como se escribió.
     expect(JSON.parse(fetch.mock.calls[0][1].body).email).toBe('juan@gmail')
@@ -104,5 +107,17 @@ describe('LoginPage · errores del backend', () => {
     await vi.waitFor(() => expect(window.localStorage.getItem('gestflow-auth-token')).toBe('AT1'))
     expect(screen.queryByText(MENSAJE_CORREO_INVALIDO)).not.toBeInTheDocument()
     expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
+  })
+})
+
+describe('LoginPage · auditoría E-01', () => {
+  it('la foto es la versión liviana en WebP y carga perezosa', () => {
+    vi.stubGlobal('fetch', vi.fn())
+    render(<AppAuthProvider><LoginPage /></AppAuthProvider>)
+    const foto = screen.getByAltText('Equipo fotografiando platos en una mesa')
+    expect(foto).toHaveAttribute('src', '/people-taking-photos-food.webp')
+    expect(foto).toHaveAttribute('loading', 'lazy')
+    expect(foto).toHaveAttribute('decoding', 'async')
+    vi.unstubAllGlobals()
   })
 })

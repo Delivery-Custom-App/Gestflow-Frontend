@@ -4,7 +4,8 @@ import { useMenuPOS } from '../../hooks/useMenuPOS'
 import { useMesaDetail } from '../../hooks/useMesaDetail'
 import { desgloseIva, totalDeOrden, useOrderTotals } from '../../hooks/useOrderTotals'
 import { useOrderManagement } from '../../hooks/useOrderManagement'
-import { addOrderItem, createOrder, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
+import { addOrderItem, createOrder, getBoleta, removeOrderItem, setMesaLibre, updateOrderItem } from '../../lib/salesApi'
+import { boletaHtml, imprimirEnNavegador } from '../../lib/ticketPrint'
 import { obtenerClaveIdempotencia, traducirErrorIdempotencia } from '../../lib/idempotency'
 import { liberarGrupoAlCobrar } from '../../lib/liberarGrupo'
 import { getSplitPaymentSummary } from '../../lib/apiClient'
@@ -40,11 +41,26 @@ const BOTON_ACCION = 'h-12 min-w-[140px] flex-1 rounded-xl text-base [&_svg]:siz
 
 const formatItemName = (item) => item.item_name || item.product_name || '—'
 
+/**
+ * Auditoría B-06: la boleta de un pedido cobrado sale del backend (nombre y RUT del negocio,
+ * dirección del local, propina y medio de pago), igual que en «Boleta» del pedido. Si el
+ * backend no responde, se imprime la plantilla local para no dejar a la mesa sin papel.
+ */
+async function imprimirBoletaDelPedido(pedido, respaldo) {
+  try {
+    imprimirEnNavegador(boletaHtml(await getBoleta(pedido.id, pedido.created_at)))
+  } catch {
+    openPrintWindow(respaldo)
+  }
+}
+
 export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, puedeCobrar = true, puedeLiberarMesa = false, onBack, onTableUpdated, onGrupoActualizado }) {
   const { detail, loading, error: mesaError, refresh, updateAfterItemRemoval } = useMesaDetail(mesa.id)
   const { updateOrderStatus } = useOrderManagement()
   const { data: menuData, loading: menuLoading, fetch: fetchMenu } = useMenuPOS(localId)
   const { allItems, subtotal, iva, total, firstOrder } = useOrderTotals(detail)
+  // B-05: `status` viene en mayúscula para la UI; las etiquetas usan el estado del backend.
+  const estadoPedido = String(firstOrder?.status_v2 || 'open').toLowerCase()
   // #156: si dos equipos abrieron la mesa a la vez, quedan dos pedidos activos. Se cobran
   // de a uno (primero `firstOrder`) y la mesa se libera recién con el último.
   const pedidosActivos = detail?.active_orders?.length ?? 0
@@ -277,7 +293,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
     setCobrarLoading(true)
     if (variosPedidos) {
       // Quedan otros pedidos: se imprime la boleta de este y la mesa sigue ocupada.
-      openPrintWindow({ mesa, firstOrder, allItems: firstOrder.items || [], ...desgloseIva(totalACobrar), tipAmount, totalWithTip: totalACobrar + Number(tipAmount || 0) })
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems: firstOrder.items || [], ...desgloseIva(totalACobrar), tipAmount, totalWithTip: totalACobrar + Number(tipAmount || 0) })
       const faltan = pedidosActivos - 1
       setAvisoCobro(`Pedido cobrado. Falta${faltan !== 1 ? 'n' : ''} ${faltan} pedido${faltan !== 1 ? 's' : ''} de esta mesa por $${formatCLP(total - totalACobrar)}: pulsa «Cobrar» de nuevo.`)
       setCobrarLoading(false)
@@ -290,7 +306,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
       // Mesas juntadas: las demás del grupo que quedaron ocupadas sin pedido se sueltan y el grupo se separa (también si cobra
       // un mesero). No lanza: el cobro ya está hecho y lo que pase con el grupo se le informa a quien cobró.
       const grupo = await liberarGrupoAlCobrar({ localId, mesaCobrada: mesa })
-      openPrintWindow({ mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
+      imprimirBoletaDelPedido(firstOrder, { mesa, firstOrder, allItems, subtotal, iva, total, tipAmount, totalWithTip: total + Number(tipAmount || 0) })
       onTableUpdated?.()
       if (grupo) onGrupoActualizado?.({ ...grupo, mesaCobrada: mesa.name })
       onBack()
@@ -415,7 +431,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
         ) : categorizedItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">No hay productos en venta para este local</p>
-            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Menú (misma carta que Mesas).</p>
+            <p className="mt-1 max-w-xs text-xs text-[hsl(var(--muted-foreground))]">Actívalos en Inventario → Productos (misma carta que Mesas).</p>
           </div>
         ) : (
           categorizedItems.map(cat => (
@@ -567,13 +583,13 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           <h3 className="text-sm font-semibold text-[hsl(var(--foreground))] mb-3">Información General</h3>
           <div className="grid grid-cols-2 gap-y-3 gap-x-2 text-sm">
             <div>
-              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Order ID</p>
+              <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Pedido</p>
               <p className="font-mono font-medium text-[hsl(var(--foreground))] text-xs">#{firstOrder?.id?.slice(0, 8).toUpperCase() || '—'}</p>
             </div>
             <div>
               <p className="text-xs text-[hsl(var(--muted-foreground))] mb-0.5">Estado</p>
-              <span className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[firstOrder?.status || 'pending']}`}>
-                {STATUS_LABEL[firstOrder?.status || 'pending']}
+              <span data-testid="estado-pedido" className={`inline-block text-xs font-medium px-2 py-0.5 rounded-full ${STATUS_BADGE[estadoPedido] || 'bg-gray-100 text-gray-600'}`}>
+                {STATUS_LABEL[estadoPedido] || estadoPedido}
               </span>
             </div>
             <div>
@@ -703,6 +719,7 @@ export default function MesaWorkspace({ mesa, atencion = null, localId, cajaId, 
           open={showMPModal}
           orderId={firstOrder.id}
           createdAt={firstOrder.created_at}
+          estadoPedido={firstOrder.status_v2}
           total={totalACobrar}
           description={`Mesa ${mesa.name || mesa.numero || ''}${variosPedidos ? ` · pedido 1 de ${pedidosActivos}` : ''}`.trim()}
           onSuccess={handlePaymentSuccess}

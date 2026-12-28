@@ -15,7 +15,7 @@ import { avisoDeMercadoPago, origenesConfiables } from '../../lib/avisoMercadoPa
 
 const EMPTY_MANUAL = { mp_pos_id: '', name: '' }
 const MP_POS_WEBHOOKS = isV2FeatureEnabled('mpPosWebhooks')
-const FEATURE_SOON_MSG = 'Todavía no está disponible. Probá de nuevo más tarde.'
+const FEATURE_SOON_MSG = 'Todavía no está disponible. Prueba de nuevo más tarde.'
 
 function pointMachineId(value) {
   const raw = String(value || '').trim()
@@ -118,7 +118,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
       authorizationUrl = authorization_url
     } catch (err) {
       if (err.status === 401) {
-        toast.error('Tu sesión expiró. Volvé a iniciar sesión para conectar MercadoPago.')
+        toast.error('Tu sesión expiró. Vuelve a iniciar sesión para conectar MercadoPago.')
       } else {
         toast.error('No se pudo iniciar la conexión con MercadoPago: ' + err.message)
       }
@@ -151,7 +151,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
         toast.success('¡Cuenta MercadoPago conectada!')
         fetchAll()
       } else {
-        toast.error('No se pudo conectar la cuenta. Intentá de nuevo.')
+        toast.error('No se pudo conectar la cuenta. Intenta de nuevo.')
       }
     }
 
@@ -176,7 +176,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
   // ── Manual token handlers ─────────────────────────────────────────────────
   async function handleSaveToken(e) {
     e.preventDefault()
-    if (!tokenInput.trim()) { toast.error('Ingresá el token'); return }
+    if (!tokenInput.trim()) { toast.error('Ingresa el token'); return }
     setSavingCred(true)
     try {
       await apiRequest(`/locals/${localId}/mp-settings`, {
@@ -221,7 +221,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
       setDiscovered(devices.filter(d => !registeredIds.has(d.id)))
 
       if (data?.demo) {
-        toast.info('Conectá tu cuenta MercadoPago primero.')
+        toast.info('Conecta tu cuenta MercadoPago primero.')
       } else if (devices.length === 0) {
         toast.info('No encontramos lectores nuevos.')
       } else {
@@ -384,7 +384,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
               /* ── Sin cuenta ── */
               <div className="space-y-3">
                 <div className="text-center py-2">
-                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">Conectá tu cuenta de MercadoPago</p>
+                  <p className="text-sm text-[hsl(var(--foreground))] font-medium">Conecta tu cuenta de MercadoPago</p>
                   <p className="text-xs text-[hsl(var(--muted-foreground))] mt-1">
                     Necesario para usar lectores de tarjeta físicos en este local.
                   </p>
@@ -411,7 +411,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
 
                 {mpStatus?.oauth_available !== true && (
                   <p className="text-xs text-center text-[hsl(var(--muted-foreground))]">
-                    La conexión rápida no está disponible ahora. Usá la opción avanzada más abajo.
+                    La conexión rápida no está disponible ahora. Usa la opción avanzada más abajo.
                   </p>
                 )}
               </div>
@@ -468,7 +468,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                   <div className="rounded-xl border-2 border-dashed border-[hsl(var(--border))] py-8 px-4 text-center">
                     <Wifi className="h-6 w-6 text-[hsl(var(--muted-foreground))] mx-auto mb-2 opacity-50" />
                     <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                      Todavía no agregaste ningún lector.<br />Tocá "Buscar lectores" para encontrarlo.
+                      Todavía no agregaste ningún lector.<br />Toca «Buscar lectores» para encontrarlo.
                     </p>
                   </div>
                 ) : (
@@ -500,7 +500,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                             <span className="text-xs text-[hsl(var(--muted-foreground))]">
                               {pos.operating_mode === 'PDV'
                                 ? 'Cobro automático: la app envía el monto al lector.'
-                                : 'Cobro manual: escribís el monto en el lector.'}
+                                : 'Cobro manual: escribes el monto en el lector.'}
                             </span>
                           </div>
                           <Button
@@ -589,7 +589,7 @@ export default function MPConfigDrawer({ localId, onClose, open = true }) {
                       type="password"
                       value={tokenInput}
                       onChange={e => setTokenInput(e.target.value)}
-                      placeholder="Pegá el token acá"
+                      placeholder="Pega el token aquí"
                       className="w-full h-9 border border-[hsl(var(--border))] rounded-md px-3 text-sm bg-[hsl(var(--card))] focus:outline-none focus:ring-2 focus:ring-blue-400/40"
                       autoComplete="off"
                     />

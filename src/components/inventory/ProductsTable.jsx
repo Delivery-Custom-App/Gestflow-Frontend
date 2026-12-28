@@ -235,7 +235,7 @@ function ProductsTable({
           {(() => {
             const from = items.length === 0 ? 0 : (currentPage - 1) * pageSize + 1
             const to = (currentPage - 1) * pageSize + items.length
-            return `Mostrando ${from}–${to} de ${totalCount} productos`
+            return `Mostrando ${from}–${to} de ${totalCount} producto${totalCount === 1 ? '' : 's'}`
           })()}
         </p>
       ) : null}
@@ -307,8 +307,8 @@ function ProductsTable({
             <AnimatePresence initial={false}>
             {!error && !loading
               ? items.map((row, index) => {
-                  const raw = (row.product_name || row.name || '').trim()
-                  const display = raw ? raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase() : ''
+                  // Auditoría B-13: el nombre se muestra como está guardado («iPhone», «IPA»).
+                  const display = (row.product_name || row.name || '').trim()
                   const stockCurrent = Number(row.stock_current ?? 0)
                   const unitCost = Number(row.unit_cost_clp ?? 0)
                   const total =

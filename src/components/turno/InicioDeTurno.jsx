@@ -14,6 +14,7 @@ import { mensajeTurnoTerminado, turnoTerminado } from '../../lib/turnos'
 import { elegirMaquinaDelTurno, errorAlTomarMaquina, turnoTieneMaquina } from '../../lib/maquinasCobro'
 import ElegirMaquina from './ElegirMaquina'
 import CambiarLocal from '../CambiarLocal'
+import { listarMaquinasDelLocal } from '../../lib/maquinasCobro'
 
 function Tarjeta({ titulo, subtitulo, children }) {
   return (
@@ -82,6 +83,8 @@ export default function InicioDeTurno({ localId, children }) {
   const [cajaFisicaId, setCajaFisicaId] = useState('')
   const [abriendo, setAbriendo] = useState(false)
   const [intento, setIntento] = useState(0)
+  // B-01: eligió seguir sin máquina porque el local no tiene ninguna.
+  const [sinMaquina, setSinMaquina] = useState(false)
   // Restaurante con la bandera encendida: el turno se abre eligiendo la máquina POS.
   const eligeMaquina = isV2FeatureEnabled('eleccionMaquinaVendedor') && !isAlPasoLocal(user?.local_sales_model)
   const cajaFisicaManda = isV2FeatureEnabled('cajaFisicaManda')
@@ -92,12 +95,20 @@ export default function InicioDeTurno({ localId, children }) {
   useEffect(() => {
     let ignore = false
     getMiTurnoDeHoy(localId)
-      .then((mio) => {
+      .then(async (mio) => {
         if (ignore) return
         setTurno(mio)
         // T-41: si su turno de hoy ya terminó, no vuelve a vender en él.
         // Con el turno ya abierto (volvió a entrar), elige máquina solo si no tiene una.
-        setFase(!mio ? 'pregunta' : turnoTerminado(mio) ? 'terminado' : eligeMaquina && !turnoTieneMaquina(mio) ? 'maquina-turno' : 'listo')
+        let fase = !mio ? 'pregunta' : turnoTerminado(mio) ? 'terminado' : eligeMaquina && !turnoTieneMaquina(mio) ? 'maquina-turno' : 'listo'
+        if (fase === 'maquina-turno') {
+          // Si el local no tiene ninguna máquina no hay nada que elegir: se sigue sin tarjeta sin
+          // preguntar en cada carga (las pruebas de punta a punta lo vieron en cada recarga).
+          const maquinas = await listarMaquinasDelLocal(localId).catch(() => null)
+          if (ignore) return
+          if (Array.isArray(maquinas) && maquinas.length === 0) fase = 'listo'
+        }
+        setFase(fase)
       })
       .catch((e) => {
         if (ignore) return
@@ -146,8 +157,8 @@ export default function InicioDeTurno({ localId, children }) {
     e.preventDefault()
     if (!cajaFisicaId) { setError('Elige la caja física donde trabajarás'); return }
     setError('')
-    // En restaurante primero elige la máquina: el turno se abre con ella.
-    if (eligeMaquina) { setFase('maquina-apertura'); return }
+    // En restaurante primero elige la máquina: el turno se abre con ella (salvo que el local no tenga).
+    if (eligeMaquina && !sinMaquina) { setFase('maquina-apertura'); return }
     setAbriendo(true)
     try {
       // Sin cashier_user_id explícito, el turno queda a nombre de quien lo abre.
@@ -196,6 +207,29 @@ export default function InicioDeTurno({ localId, children }) {
       throw errorAlTomarMaquina(err)
     }
   }, [cajaFisicaId, cajaFisicaManda, reintentar])
+
+  // B-01: el local no tiene ninguna máquina de cobro: el turno se abre sin máquina (solo efectivo).
+  // Con la caja física mandando, la caja sale de las abiertas: con una sola, esa; si hay más, se elige.
+  const abrirSinMaquina = useCallback(async () => {
+    const lista = cajaFisicaManda ? abiertas : []
+    const cajaId = cajaFisicaManda ? (lista.length === 1 ? String(lista[0].id) : '') : cajaFisicaId
+    if (!cajaId) {
+      setCajasFisicas(lista)
+      setCajaFisicaId('')
+      setSinMaquina(true)
+      setFase('formulario')
+      return
+    }
+    try {
+      const nuevo = await createCajaV2({ caja_fisica_id: cajaId, monto_apertura: 0 })
+      setTurno(nuevo)
+      setFase('listo')
+    } catch (err) {
+      if (/ya existe una caja abierta/i.test(String(err?.detail || err?.message || ''))) { reintentar(); return }
+      if (/todavía no abre la caja/i.test(String(err?.detail || err?.message || ''))) { setFase('sin-caja'); return }
+      throw err
+    }
+  }, [cajaFisicaManda, abiertas, cajaFisicaId, reintentar])
 
   // #133: solo se elige una máquina que está en una caja abierta.
   const motivoNoElegible = useMemo(() => {
@@ -288,6 +322,7 @@ export default function InicioDeTurno({ localId, children }) {
           onSinMaquina={() => setFase(cajaFisicaManda ? 'pregunta' : 'formulario')}
           textoSinMaquina="Volver"
           motivoNoElegible={motivoNoElegible}
+          onSinMaquinasEnElLocal={abrirSinMaquina}
         />
       </Tarjeta>
     )

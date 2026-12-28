@@ -53,6 +53,7 @@ import { cn } from '@/lib/utils'
 import { formatCLPCurrency as formatMoney } from '../lib/formatCLP'
 import { m, AnimatePresence } from 'framer-motion'
 import { MapPin, X, ShoppingCart, HelpCircle, CreditCard, ArrowLeftRight, Lock, LifeBuoy } from 'lucide-react'
+import { propinasDelResumen, textoPropinas } from '../lib/propinas'
 
 /**
  * Las cajas físicas son supervisorias: el backend restringe su estado de
@@ -320,6 +321,7 @@ function ResumenDiarioTurnos({ resumenDiario, usuarios }) {
   const usuariosPorId = useMemo(() => new Map(safeArray(usuarios).map((u) => [String(u.id), u])), [usuarios])
   const porCajaFisica = safeArray(resumenDiario?.por_caja_fisica)
   const turnosDelDia = porCajaFisica.reduce((n, cf) => n + safeArray(cf.cajas).length, 0)
+  const propinasDelDia = propinasDelResumen(resumenDiario)
   return (
     <Panel title="Resumen del día" sub={`Consolidado de todos los turnos del local · ${formatBusinessDate(resumenDiario.business_date)}`}>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
@@ -348,6 +350,13 @@ function ResumenDiarioTurnos({ resumenDiario, usuarios }) {
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]">Diferencia del día</p>
           <p className="mt-1 text-sm font-bold text-[hsl(var(--foreground))]" data-testid="diferencia-dia">{textoDiferencia(resumenDiario.diferencia_total) ?? 'Sin arqueo'}</p>
         </div>
+        {/* Auditoría B-02: la propina en efectivo ya está en el efectivo esperado. */}
+        {propinasDelDia?.total > 0 && (
+          <div className="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--muted))] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--muted-foreground))]">Propinas de hoy</p>
+            <p className="mt-1 text-sm font-bold text-[hsl(var(--foreground))]" data-testid="propinas-dia">{textoPropinas(propinasDelDia, formatMoney)}</p>
+          </div>
+        )}
       </div>
       {turnosDelDia === 0 ? (
         <p className="mt-3 text-xs text-[hsl(var(--muted-foreground))]">Todavía no se abrió ningún turno de caja hoy en este local.</p>
@@ -602,11 +611,13 @@ function FlujoCajaContent({ localId, localNombre = '', cierra = '', usuarioActua
   const turnosAbiertos = cajasList.filter((c) => c.is_active)
   // #162: «Hoy» cuenta solo los turnos de la apertura actual; los viejos que quedaron abiertos van aparte.
   const { actuales: turnosDeAhora, viejos: turnosViejos } = separarTurnosAbiertos(turnosAbiertos, cajasFisicasList, hoyEnChile())
-  const openCajasCount = conPartes ? turnosDeAhora.length : turnosAbiertos.length
+  // B-03: «en turno» son los que siguen vendiendo; uno terminado espera que se cierre su caja.
+  const turnosVendiendo = turnosDeAhora.filter((t) => !t.turno_terminado_at)
+  const openCajasCount = conPartes ? turnosVendiendo.length : turnosAbiertos.length
   const cajasActivas = cajasFisicasList.filter((cf) => cf.is_active !== false)
   const cajasAbiertasCount = cajasActivas.filter((cf) => cf.abierta).length
   // Cuántos turnos abiertos hay en cada caja física, para las tarjetas de «Hoy».
-  const turnosPorCaja = turnosDeAhora.reduce((m, t) => m.set(String(t.caja_fisica_id), (m.get(String(t.caja_fisica_id)) || 0) + 1), new Map())
+  const turnosPorCaja = turnosVendiendo.reduce((m, t) => m.set(String(t.caja_fisica_id), (m.get(String(t.caja_fisica_id)) || 0) + 1), new Map())
   const verTurno = showMovimientos ? (c) => onViewMovimientos({
     ...c,
     vendedor: nombreDeVendedor(usuariosPorId, c.cashier_user_id),

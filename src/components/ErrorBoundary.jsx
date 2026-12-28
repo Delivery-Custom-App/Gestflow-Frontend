@@ -20,7 +20,7 @@ class ErrorBoundary extends Component {
       return (
         <div style={{ padding: '2rem', fontFamily: 'sans-serif' }}>
           <h2>Algo salió mal</h2>
-          <p>Recargá la página. Si el problema persiste, contactá soporte.</p>
+          <p>Recarga la página. Si el problema sigue, contacta a soporte.</p>
           <button onClick={() => window.location.reload()}>Recargar</button>
           {isDev && (
             <pre style={{ marginTop: '1rem', fontSize: '0.8rem', color: '#c00', whiteSpace: 'pre-wrap' }}>

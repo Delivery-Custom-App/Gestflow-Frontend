@@ -10,7 +10,7 @@ import MPConfigDrawer from './MPConfigDrawer'
 import { useAuth } from '../../context/AuthContext'
 import { MENSAJE_SOLO_DUENO_CONECTA_MP, puedeConectarMercadoPago } from '../../lib/rolesCaja'
 
-/** El backend responde 400 «Conectá la cuenta MercadoPago del local antes de…». */
+/** El backend responde 400 si la cuenta MercadoPago del local todavía no está conectada (su mensaje viene en vos). */
 const faltaCuentaMp = (msg) => /conect\S*\s+la\s+cuenta\s+mercado\s?pago/i.test(msg || '')
 
 // step machine: 'choose_method' | 'loading_available' | 'choose_existing' | 'provisioning'
@@ -126,7 +126,7 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
         onUpdated()
       } else {
         setStep('awaiting_pairing')
-        setInfo('Todavía no detectamos la terminal. Verifica que hayas elegido esta caja física en la terminal y volvé a intentar.')
+        setInfo('Todavía no detectamos la terminal. Verifica que hayas elegido esta caja física en la terminal y vuelve a intentar.')
       }
     } catch (e) {
       setError(e?.message || 'Error al verificar el emparejamiento')
@@ -161,7 +161,7 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
           {step === 'choose_method' && (
             <div className="space-y-3">
               <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                ¿Cómo querés vincular esta caja a MercadoPago?
+                ¿Cómo quieres vincular esta caja a MercadoPago?
               </p>
               <button
                 onClick={handleShowExisting}
@@ -190,8 +190,8 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
             <div className="space-y-3">
               {availablePos.length === 0 ? (
                 <p className="text-xs text-[hsl(var(--muted-foreground))]">
-                  No encontramos POS sin asignar en tu cuenta. Conectá la cuenta MercadoPago del local
-                  o creá una Caja nueva.
+                  No encontramos POS sin asignar en tu cuenta. Conecta la cuenta MercadoPago del local
+                  o crea una Caja nueva.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -301,9 +301,9 @@ export default function CajaMpPairingModal({ caja, localId, onClose, onUpdated }
                 <p className="text-sm font-semibold text-blue-900 mb-2">Emparejá la terminal física</p>
                 <ol className="text-xs text-blue-700 space-y-1 list-decimal list-inside">
                   <li>Enciende la terminal Point Smart.</li>
-                  <li>Desde tu celular, abrí la app de Mercado Pago con la cuenta conectada.</li>
-                  <li>Escaneá el código QR que muestra la terminal.</li>
-                  <li>En la terminal, seleccioná la caja física: <span className="font-bold">{caja?.name}</span>.</li>
+                  <li>Desde tu celular, abre la app de Mercado Pago con la cuenta conectada.</li>
+                  <li>Escanea el código QR que muestra la terminal.</li>
+                  <li>En la terminal, selecciona la caja física: <span className="font-bold">{caja?.name}</span>.</li>
                 </ol>
               </div>
               {info && <p className="text-xs text-[hsl(var(--muted-foreground))]">{info}</p>}

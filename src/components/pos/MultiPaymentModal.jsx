@@ -115,7 +115,7 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
         } else if (status.point_charge_expired) {
           stopPolling()
           setPointIntent(null)
-          setError('No detectamos el pago en la terminal. Verificá el monto y volvé a cobrar.')
+          setError('No detectamos el pago en la terminal. Verifica el monto y vuelve a cobrar.')
         }
       } catch {
         // ignorar errores de red durante polling
@@ -295,7 +295,7 @@ export default function MultiPaymentModal({ order, orderTotal, onClose, onFullyP
           <div className="mx-6 mt-3 flex items-center justify-between px-4 py-3 rounded-xl bg-green-50 border border-green-200">
             <div>
               <p className="text-sm font-semibold text-green-800">Pago aprobado</p>
-              <p className="text-xs text-green-600">Podés imprimir la boleta ahora</p>
+              <p className="text-xs text-green-600">Puedes imprimir la boleta ahora</p>
             </div>
             <div className="flex items-center gap-2">
               <button

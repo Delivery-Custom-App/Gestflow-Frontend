@@ -203,6 +203,19 @@ describe('AperturaCierreCajas', () => {
     { id: 'cf-3', name: 'Archivada', is_active: false, abierta: false },
   ]
 
+  it('auditoría B-12: una caja abierta desde un día anterior avisa que hay que cerrarla', () => {
+    render(<AperturaCierreCajas cajasFisicas={CAJAS} puedeGestionar hoy="2026-10-22" />)
+    const [abierta] = within(screen.getByRole('list', { name: 'Cajas del local' })).getAllByRole('listitem')
+    expect(within(abierta).getByRole('alert')).toHaveTextContent('Abierta desde un día anterior: ciérrala antes de seguir vendiendo.')
+  })
+
+  it('auditoría B-12: abierta hoy (hora de Chile) no avisa nada', () => {
+    // 2026-10-22T02:00Z es todavía el 21 en Santiago.
+    const cajas = [{ ...CAJAS[0], apertura_actual: { ...CAJAS[0].apertura_actual, abierta_at: '2026-10-22T02:00:00Z' } }]
+    render(<AperturaCierreCajas cajasFisicas={cajas} puedeGestionar hoy="2026-10-21" />)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('muestra el estado de cada caja activa y lo que se puede hacer', async () => {
     const user = userEvent.setup()
     render(<AperturaCierreCajas cajasFisicas={CAJAS} puedeGestionar />)
@@ -442,6 +455,20 @@ describe('ResumenDelDiaCajas · el día con las aperturas', () => {
     expect(resumenesDeHoy).toHaveBeenCalledWith([{ id: 'cf-1' }, { id: 'cf-2' }], '2026-10-21')
   })
 
+  it('auditoría B-09: las ventas en «otros» medios aparecen en el resumen', async () => {
+    resumenesDeHoy.mockResolvedValue([
+      { apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES({ ventas_por_medio: { efectivo: '1000', tarjeta: '0', transferencia: '0', otros: '3000' } }) },
+    ])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
+    expect(await screen.findByTestId('dia-medios')).toHaveTextContent('Otros $3.000')
+  })
+
+  it('sin ventas en «otros» no agrega la cifra', async () => {
+    resumenesDeHoy.mockResolvedValue([{ apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES() }])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
+    expect(await screen.findByTestId('dia-medios')).not.toHaveTextContent('Otros')
+  })
+
   it('sin aperturas hoy lo dice', async () => {
     resumenesDeHoy.mockResolvedValue([])
     render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-10-21" />)
@@ -547,5 +574,24 @@ describe('#142 ronda 2 · el error no mueve los botones', () => {
     render(<CerrarCajaFisica caja={{ ...CAJA, abierta: true }} onClose={() => {}} />)
     expect(await screen.findByText('Revisa lo pendiente antes de contar. La caja se cierra recién al contar el efectivo.')).toBeInTheDocument()
     expect(screen.queryByText(/no se cierra nada/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ResumenDelDiaCajas · auditoría B-02', () => {
+  const RES = (o) => ({ fondo: '0', ventas_por_medio: { efectivo: '0', tarjeta: '0', transferencia: '0', otros: '0' }, total_vendido: '0', total_ingresos_manuales: '0', total_retiros: '0', efectivo_esperado: '0', monto_cierre_declarado: null, diferencia: null, ...o })
+
+  it('muestra las propinas del día por medio de pago', async () => {
+    resumenesDeHoy.mockResolvedValue([
+      { apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES({ propinas_por_medio: { efectivo: '1000', tarjeta: '500', transferencia: '0', otros: '0' }, total_propinas: '1500' }) },
+    ])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-11-15" />)
+    expect(await screen.findByTestId('dia-propinas')).toHaveTextContent('Efectivo $1.000 · Tarjeta $500')
+  })
+
+  it('sin propinas no muestra la cifra', async () => {
+    resumenesDeHoy.mockResolvedValue([{ apertura: { id: 'a1', status: 'open', cajaNombre: 'Caja' }, resumen: RES() }])
+    render(<ResumenDelDiaCajas cajasFisicas={[{ id: 'cf-1' }]} hoy="2026-11-15" />)
+    await screen.findByTestId('dia-medios')
+    expect(screen.queryByTestId('dia-propinas')).not.toBeInTheDocument()
   })
 })

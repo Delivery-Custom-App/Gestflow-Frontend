@@ -146,7 +146,7 @@ describe('authClient — el error se lee aunque `detail` sea una lista (#166)', 
 
     const err = await loginWithPassword({ email: 'juan@gmail', password: 'x' }).catch((e) => e)
 
-    expect(err.message).toBe('email: value is not a valid email address: The part after the @-sign is not valid. It should have a period.')
+    expect(err.message).toBe('El correo no tiene un formato válido (ejemplo: nombre@dominio.cl).')
     expect(err.message).not.toContain('[object Object]')
     expect(store.has('gestflow-auth-token')).toBe(false)
   })
@@ -175,10 +175,10 @@ describe('authClient — el error se lee aunque `detail` sea una lista (#166)', 
     await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Solicitud inválida')
 
     fetch.mockResolvedValueOnce({ ...jsonResponse({ detail: [] }, { ok: false, status: 422 }), statusText: 'Unprocessable Entity' })
-    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Unprocessable Entity')
+    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('No se pudo iniciar sesión')
 
     fetch.mockResolvedValueOnce(jsonResponse({}, { ok: false, status: 400 }))
-    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('Error de autenticacion')
+    await expect(loginWithPassword({ email: 'a@a.com', password: 'x' })).rejects.toThrow('No se pudo iniciar sesión')
   })
 
   it('un `detail` en forma de objeto tampoco queda como «[object Object]»', async () => {

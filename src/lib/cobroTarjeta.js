@@ -90,6 +90,8 @@ export async function cancelPointCharge(orderId) {
 
 export const MENSAJE_COBRO_SIGUE_VIVO = 'El cobro ya está en la terminal y Mercado Pago no deja cancelarlo desde aquí. Cancélalo en el lector (o espera a que venza): si el cliente paga, la venta se registra.'
 
+export const MENSAJE_CANCELACION_SIN_CONFIRMAR = 'No se pudo confirmar la cancelación (sin conexión o el servidor no respondió). El cobro puede seguir en la máquina: revísala; seguimos esperando el pago.'
+
 /**
  * Intenta cancelar el cobro en la terminal (#131).
  *
@@ -99,15 +101,22 @@ export const MENSAJE_COBRO_SIGUE_VIVO = 'El cobro ya está en la terminal y Merc
  * podría cobrar dos veces): hay que mostrar el aviso y seguir consultando el
  * estado hasta que se apruebe, se cancele en la máquina o venza.
  *
- * Devuelve `{ cancelado: true }` o `{ cancelado: false, mensaje }`. Otros
- * errores se tratan como hasta ahora: el cobro ya había vencido o se canceló.
+ * Devuelve `{ cancelado: true }` o `{ cancelado: false, mensaje }`.
+ * - Sin respuesta, 5xx o 429 (auditoría C-02): no se sabe si se canceló, así que se
+ *   sigue esperando; antes se daba por cancelado y la pantalla ofrecía efectivo con
+ *   el cobro vivo en la máquina.
+ * - Otros 4xx (por ejemplo, 404: ya había vencido o no había cobro): cancelado.
  */
 export async function cancelarCobroEnTerminal(orderId) {
   try {
     await cancelPointCharge(orderId)
     return { cancelado: true }
   } catch (err) {
-    if (Number(err?.status) !== 409) return { cancelado: true }
+    const status = Number(err?.status)
+    if (err?.isNetworkError || !status || status >= 500 || status === 429) {
+      return { cancelado: false, mensaje: MENSAJE_CANCELACION_SIN_CONFIRMAR }
+    }
+    if (status !== 409) return { cancelado: true }
     const detalle = String(err?.detail || '').trim()
     return { cancelado: false, mensaje: detalle || MENSAJE_COBRO_SIGUE_VIVO }
   }

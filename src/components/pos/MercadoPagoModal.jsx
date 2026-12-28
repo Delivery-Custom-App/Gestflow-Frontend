@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { createPointCharge, getPointOrderStatus, cancelarCobroEnTerminal } from '../../lib/cobroTarjeta'
 import { completeOrderCash, updateOrderFields } from '../../lib/salesApi'
 import { isV2FeatureEnabled } from '../../lib/v2Features'
+import { listarMaquinasDelLocal, maquinaDelTurno } from '../../lib/maquinasCobro'
+import { useTurnoVendedor } from '../../context/turnoVendedor'
 
 const ALL_METHODS = [
   { key: 'CASH',               label: 'Efectivo',          icon: '💵', desc: null },
@@ -22,7 +24,19 @@ const CONSULTAS_SIN_COBRO = 2
 
 export const COBRO_EN_CURSO = 'Ya hay un cobro con tarjeta en la máquina para este pedido. Esperando que el cliente pague.'
 
-export default function MercadoPagoModal({ open, orderId, createdAt, total, description, onSuccess, onClose }) {
+export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedido, alPaso = false, total, description, onSuccess, onClose }) {
+  // B-08: el turno del vendedor sin máquina de cobro no ofrece la tarjeta (solo efectivo).
+  const turno = useTurnoVendedor()?.turno ?? null
+  const [sinMaquina, setSinMaquina] = useState(false)
+  useEffect(() => {
+    if (!open || !turno || !isV2FeatureEnabled('mercadopagoPoint')) return undefined
+    let vigente = true
+    listarMaquinasDelLocal(turno.local_id)
+      .then((maquinas) => { if (vigente) setSinMaquina(!maquinaDelTurno(turno, maquinas, { alPaso })) })
+      .catch(() => {}) // si no se pudo consultar, se ofrece igual y el backend explica
+    return () => { vigente = false }
+  }, [open, turno, alPaso])
+  const metodos = sinMaquina ? METHODS.filter((m) => m.key !== 'MERCADOPAGO_POINT') : METHODS
   const [step, setStep]               = useState('select')
   // steps: 'select' | 'cash_amount' | 'point_waiting' | 'point_success'
   const [loading, setLoading]         = useState(false)
@@ -42,6 +56,8 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
   const [tipInput, setTipInput] = useState('0')
 
   const tipAmount = Math.max(0, Math.round(Number(tipInput) || 0))
+  // Auditoría B-15: una propina mayor que el consumo es casi siempre un cero de más.
+  const propinaExcesiva = tipAmount > Math.round(Number(total) || 0)
   const paymentTotal = Math.round(Number(total) || 0) + tipAmount
 
   // #160: al abrir, si la máquina ya tiene el cobro (se recargó la página, se cerró la
@@ -87,11 +103,11 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
           return
         }
         if (s.point_charge_expired) {
-          volverAElegir({ error: `No detectamos el pago en la terminal. Verificá que cobraste exactamente ${fmt(paymentTotal)} y volvé a enviar el cobro.` })
+          volverAElegir({ error: `No detectamos el pago en la terminal. Verifica que cobraste exactamente ${fmt(paymentTotal)} y vuelve a enviar el cobro.` })
           return
         }
         if (s.payment_status === 'REJECTED') {
-          volverAElegir({ error: 'Pago rechazado por la terminal. Podés intentar de nuevo.' })
+          volverAElegir({ error: 'Pago rechazado por la terminal. Puedes intentar de nuevo.' })
           return
         }
         if (s.order_status === 'CANCELLED') {
@@ -157,7 +173,8 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
     setLoading(true)
     setError(null)
     try {
-      await completeOrderCash(orderId, cashReceivedNumber, createdAt, tipAmount)
+      // C-03: con el estado del pedido (mesas) el cobro no empieza con un 400 de transición inválida.
+      await completeOrderCash(orderId, cashReceivedNumber, createdAt, tipAmount, ...(estadoPedido ? [{ estadoActual: estadoPedido }] : []))
       reset()
       onSuccess('CASH', tipAmount)
     } catch (err) {
@@ -290,21 +307,29 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
                 <label htmlFor="checkout-tip-amount" className="block text-xs text-[hsl(var(--muted-foreground))]">Monto de propina</label>
                 <input
                   id="checkout-tip-amount"
-                  type="number"
-                  min="0"
-                  step="1"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={9}
                   value={tipInput}
-                  onChange={(event) => { setTipInput(event.target.value); setError(null) }}
+                  onChange={(event) => { setTipInput(event.target.value.replace(/\D/g, '')); setError(null) }}
                   className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 py-2 text-sm"
                 />
                 <p className="text-right text-xs text-[hsl(var(--muted-foreground))]">
                   Consumo {fmt(total)} + propina {fmt(tipAmount)} = <strong>{fmt(paymentTotal)}</strong>
                 </p>
+                {tipAmount > 0 && (
+                  <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                    En efectivo, la propina queda en la caja y se suma al cierre. Con tarjeta, se cobra en la máquina.
+                  </p>
+                )}
+                {propinaExcesiva && (
+                  <p role="alert" className="text-xs font-medium text-red-600">La propina no puede ser mayor que el consumo: revísala.</p>
+                )}
               </div>
-              {METHODS.map((m) => (
+              {metodos.map((m) => (
                 <button
                   key={m.key}
-                  disabled={loading}
+                  disabled={loading || propinaExcesiva}
                   onClick={() => handleSelectMethod(m.key)}
                   className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-[hsl(var(--border))] hover:border-[hsl(var(--primary))] hover:bg-[hsl(var(--accent))] transition-colors text-left disabled:opacity-50"
                 >
@@ -318,6 +343,11 @@ export default function MercadoPagoModal({ open, orderId, createdAt, total, desc
                   )}
                 </button>
               ))}
+              {sinMaquina && (
+                <p className="rounded-lg bg-[hsl(var(--muted))] px-3 py-2 text-xs text-[hsl(var(--muted-foreground))] text-center">
+                  Tu turno no tiene máquina de cobro: solo puedes cobrar en efectivo.
+                </p>
+              )}
               {info && <p role="status" className="rounded-lg bg-[hsl(var(--accent))] px-3 py-2 text-xs text-[hsl(var(--foreground))] text-center">{info}</p>}
               {error && <p role="alert" className="text-xs text-red-600 text-center pt-1">{error}</p>}
               {error && reintentable && (

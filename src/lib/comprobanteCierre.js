@@ -15,6 +15,7 @@ import { formatCLP } from './formatCLP'
 import { esCajaDigital } from './cierreCaja'
 import { etiquetaDenominacion } from './efectivo'
 import { textoDiferencia } from './arqueo'
+import { filasDePropinas } from './propinas'
 
 const money = (valor) => (valor === null || valor === undefined ? '—' : `$${formatCLP(valor)}`)
 
@@ -69,6 +70,11 @@ export function comprobanteCierreHtml(datos) {
     fila('Ventas con tarjeta', ventas ? money(ventas.tarjeta) : '—'),
     fila('Ventas por transferencia', ventas ? money(ventas.transferencia) : '—'),
     ventas && ventas.otros > 0 ? fila('Ventas con otros medios', money(ventas.otros)) : '',
+    // Auditoría B-02: la propina en efectivo queda en la caja y ya está en lo esperado.
+    ...filasDePropinas(resumen.propinas).map((p) => fila(
+      p.medio === 'efectivo' ? 'Propinas en efectivo (en la caja)' : `Propinas: ${p.etiqueta.toLowerCase()}`,
+      money(p.monto),
+    )),
   ].join('')
 
   const filasDesglose = desglose.map((d) => `

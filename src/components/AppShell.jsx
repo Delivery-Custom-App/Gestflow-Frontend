@@ -347,7 +347,8 @@ function Sidebar({ collapsed, onToggle, onClose, mobile = false }) {
       )}
 
       {/* Nav */}
-      <nav className="flex-1 overflow-y-auto py-3 px-2 no-scrollbar">
+      {/* F-05: min-h-0 deja que la lista se desplace en vez de quedar tapada por el pie. */}
+      <nav className="flex-1 min-h-0 overflow-y-auto py-3 px-2 no-scrollbar">
         {/* DESCUBRIR */}
         <div className="mb-3">
           <AnimatePresence>
@@ -464,7 +465,7 @@ function Sidebar({ collapsed, onToggle, onClose, mobile = false }) {
       </nav>
 
       {/* Footer */}
-      <div className="px-2 pb-4 border-t border-[hsl(var(--border))] pt-3">
+      <div className="shrink-0 px-2 pb-4 border-t border-[hsl(var(--border))] pt-3">
         <button
           onClick={logout}
           title={collapsed ? 'Cerrar sesión' : undefined}
@@ -524,7 +525,7 @@ function TopBar({ localId, menuOpen, onOpenMenu }) {
   }, [localId, locState, locales])
 
   return (
-    <div className="shrink-0 flex items-center justify-between px-4 sm:px-6 h-14 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-sm z-10">
+    <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-6 min-h-14 py-1.5 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-sm z-10">
       {/* Left: menú (solo en el teléfono) + local name + address */}
       <div className="min-w-0 flex items-center gap-2">
         <button
@@ -533,7 +534,7 @@ function TopBar({ localId, menuOpen, onOpenMenu }) {
           aria-label="Abrir menú"
           aria-expanded={menuOpen}
           aria-controls="menu-lateral"
-          className="md:hidden -ml-1 w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))] transition-colors"
+          className="lg:hidden -ml-1 w-9 h-9 shrink-0 flex items-center justify-center rounded-lg text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))] transition-colors"
         >
           <Menu size={20} />
         </button>
@@ -630,19 +631,19 @@ function AppShell() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 bg-black/50 z-30 md:hidden"
+            className="fixed inset-0 bg-black/50 z-30 lg:hidden"
             onClick={() => closeMobile()}
           />
         )}
       </AnimatePresence>
 
-      {/* Sidebar — overlay en móvil, sticky en desktop */}
+      {/* Sidebar — overlay en teléfono y tablet (bajo 1024 px, auditoría F-01), fijo en escritorio */}
       <div
         id="menu-lateral"
         className={cn(
           'fixed inset-y-0 left-0 z-40 transition-transform duration-300 ease-in-out',
-          'md:relative md:z-auto md:translate-x-0',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+          'lg:relative lg:z-auto lg:translate-x-0',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
         )}
       >
         <Sidebar

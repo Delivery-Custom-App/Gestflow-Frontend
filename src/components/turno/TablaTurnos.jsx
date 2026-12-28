@@ -53,6 +53,9 @@ export default function TablaTurnos({ turnos, vendedorDe, cajaFisicaDe, onVer, t
               </tr>
             ) : pagina.map((t) => {
               const abierto = t.is_active === true || String(t.status) === 'open'
+              // B-03: un turno terminado sigue «open» hasta que se cierra su caja, pero ya no vende.
+              const terminado = abierto && Boolean(t.turno_terminado_at)
+              const estado = terminado ? 'terminado' : abierto ? 'abierto' : 'cerrado'
               const cajaFisica = cajaFisicaDe?.(t)
               return (
                 <tr key={t.id} className="border-t border-[hsl(var(--border))]">
@@ -68,7 +71,7 @@ export default function TablaTurnos({ turnos, vendedorDe, cajaFisicaDe, onVer, t
                   <td className="px-4 py-3 whitespace-nowrap">{abierto ? '—' : (horaDe(t.closed_at) || '—')}</td>
                   <td className="px-4 py-3 whitespace-nowrap font-semibold"><TotalVendido valor={totalVendidoDe(t)} /></td>
                   <td className="px-4 py-3">
-                    <Badge variant={abierto ? 'success' : 'destructive'} data-estado={abierto ? 'abierto' : 'cerrado'}>{abierto ? 'Abierto' : 'Cerrado'}</Badge>
+                    <Badge variant={terminado ? 'warning' : abierto ? 'success' : 'destructive'} data-estado={estado}>{terminado ? 'Terminado' : abierto ? 'Abierto' : 'Cerrado'}</Badge>
                   </td>
                   {onVer && (
                     <td className="px-4 py-3">

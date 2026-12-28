@@ -58,6 +58,12 @@ describe('TicketModal', () => {
     expect(getBoleta).not.toHaveBeenCalled()
   })
 
+  it('auditoría B-16: una comanda sin platos de cocina explica por qué está vacía', async () => {
+    getComanda.mockResolvedValue({ ...COMANDA, items: [] })
+    render(<TicketModal tipo="comanda" orderId="ord-1" createdAt="2026-09-28T14:30:00Z" onClose={vi.fn()} />)
+    expect(await screen.findByText(/no tiene platos de cocina: las bebidas y los productos listos no van a la comanda/)).toBeInTheDocument()
+  })
+
   it('la comanda no muestra precios', async () => {
     render(<TicketModal tipo="comanda" orderId="ord-1" onClose={() => {}} />)
 
