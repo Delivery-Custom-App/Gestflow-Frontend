@@ -1,6 +1,6 @@
 # Proceso de Venta — Sistema Web (GestFlow POS)
 
-> **Última actualización:** 2026-12-27 — MrCasuela (turno propio, propina, pedidos sin cobrar, mesa con dos pedidos, cobro Point bloqueado y cancelación 409, venta sin stock, Cocina y Recetas apagadas)
+> **Última actualización:** 2026-12-28 — MrCasuela (auditoría de noviembre / #189: carrito que sobrevive a la recarga, reglas de la propina, cobro sin máquina solo en efectivo, boleta de la mesa desde el backend, cobro de mesa sin 400, cancelación sin confirmar, sin regreso de Mercado Pago por enlace)
 > (actualizar esta línea cada vez que se edite el documento)
 
 > **Nota de alcance:** este documento describe el proceso de venta tal como lo implementa el **sistema web** (`Gestflow-Frontend`), que soporta ambos modelos de venta: mesas (`RESTAURANT`) y mostrador (`AL_PASO`). El backend detrás de este flujo es **Gestflow-Backend-V2** (FastAPI) — el repo legacy `Gestflow-backend` no está en uso. Existe una versión equivalente de este documento en `Gestflow-Backend-V2/docs/PROCESO_VENTA.md` (versión completa, incluye también la app móvil) y en `GestFLow_APPMovil/docs/PROCESO_VENTA.md` (recortada a lo que esa app implementa — solo mostrador, sin mesas).
@@ -30,7 +30,7 @@ Permitir que un cajero o mesero registre la venta de productos a un cliente desd
 - El local tiene definido su `sales_model`: `RESTAURANT` (atiende con mesas) o `AL_PASO` (venta de mostrador).
 - Quien vende tiene **su propio turno abierto hoy** (ver [`PROCESO_CAJA_APERTURA_CIERRE.md`](PROCESO_CAJA_APERTURA_CIERRE.md)). Cada persona vende solo en su turno, nunca en el de otra. En un local `RESTAURANT` el encargado (rol Admin) no vende: los pedidos los abre el mesero con su turno.
 - Los productos a vender están activos y habilitados para ese local.
-- Si se va a cobrar con MercadoPago Point, el local tiene un dispositivo/terminal vinculado y con conexión OAuth vigente, y el turno tiene una máquina (en restaurante la elige el vendedor al iniciar su turno; al paso va anclada a la caja física).
+- Si se va a cobrar con MercadoPago Point, el local tiene un dispositivo/terminal vinculado y con conexión OAuth vigente, y el turno tiene una máquina (en restaurante la elige el vendedor al iniciar su turno; al paso va anclada a la caja física). Si el turno no tiene máquina, la pantalla de cobro solo ofrece efectivo (auditoría B-08).
 
 ### 1.4 Resultado esperado
 
@@ -38,13 +38,13 @@ Permitir que un cajero o mesero registre la venta de productos a un cliente desd
 - Se registra un ingreso en caja por el total de la orden.
 - Si el producto vendido descuenta stock directo, el inventario del local se reduce en la cantidad vendida. Si el sistema tenía menos de lo vendido, la venta **no se bloquea**: el backend deja el stock en 0 y anota el faltante en el historial del stock (#147).
 - Si el local es `RESTAURANT`, la mesa asociada queda liberada.
-- El cliente recibe su producto; la boleta la arma el backend (`/orders/{id}/boleta`) y se imprime desde el navegador (bandera `receiptPrint`).
+- El cliente recibe su producto; la boleta la arma el backend (`/orders/{id}/boleta`, con nombre y RUT del negocio, dirección del local, propina y medio de pago) y se imprime desde el navegador (bandera `receiptPrint`). Al cobrar una mesa, si el backend no responde, se imprime la plantilla local para no dejar a la mesa sin papel (auditoría B-06).
 
 ### 1.5 Alcance y fuera de alcance
 
 **Dentro de alcance:** creación y cobro de una orden de venta desde el sistema web, ambos caminos (`RESTAURANT` y `AL_PASO`), ambos métodos de pago (efectivo y MercadoPago Point), propina, descuento de stock, liberación de mesa, pedidos que quedaron sin cobrar, errores esperables de cada paso.
 
-**Fuera de alcance:** la app móvil (tiene su propia copia de este documento), el backend legacy `Gestflow-backend`, promociones/descuentos (no existen en la web), pagos divididos (bandera `splitPayments` apagada), apertura/cierre de caja (ver [`PROCESO_CAJA_APERTURA_CIERRE.md`](PROCESO_CAJA_APERTURA_CIERRE.md)), pantalla de Cocina (bandera `kitchenView` apagada), recetas (bandera `recipes` apagada), gestión de inventario fuera del momento de venta, onboarding de locales/dispositivos MercadoPago.
+**Fuera de alcance:** la app móvil (tiene su propia copia de este documento), el backend legacy `Gestflow-backend`, promociones/descuentos (no existen en la web), pagos divididos (bandera `splitPayments` apagada), cobro por enlace de Mercado Pago (checkout web: no existe en Backend V2; el regreso `/?mp_status=approved&mp_order_id=…` que cerraba el pedido como pagado sin consultar ningún pago se eliminó en la auditoría S-01, y el único cobro con tarjeta es Point), apertura/cierre de caja (ver [`PROCESO_CAJA_APERTURA_CIERRE.md`](PROCESO_CAJA_APERTURA_CIERRE.md)), pantalla de Cocina (bandera `kitchenView` apagada), recetas (bandera `recipes` apagada), gestión de inventario fuera del momento de venta, onboarding de locales/dispositivos MercadoPago.
 
 ---
 
@@ -192,6 +192,7 @@ flowchart TD
 | Construir pedido | El mesero agrega productos al pedido de la mesa, uno por uno. Cada envío lleva una clave de idempotencia (`Idempotency-Key`) que se renueva al cambiar el carrito | `handleAgregarAlPedido` en `MesaWorkspace.jsx`; `[Backend]` `OrderService.add_item` | `POST /orders` (primera vez), `POST /orders/{id}/items` (siguientes) | `orders.local_id/caja_id/mesa_id/source`, `order_items.product_id/quantity`. El **precio siempre lo calcula el servidor** desde el catálogo — nunca se confía en el precio que manda el cliente. |
 | Comanda | Desde la mesa se abre la comanda del pedido: se ve en pantalla y se imprime desde el navegador (bandera `comandas`). La pantalla de Cocina está apagada (`kitchenView: false`) | `ComandaActions.jsx` | `GET /orders/{id}/comanda` | ítems del pedido |
 | Mesa con dos pedidos | Si dos equipos abrieron la mesa a la vez quedan dos pedidos activos: la pantalla lo avisa y «Cobrar» los cobra de a uno, cada uno por su monto. La mesa se libera recién con el último (#156) | `MesaWorkspace.jsx` | — | pedidos activos de la mesa |
+| Boleta al cobrar | Tras cobrar la mesa se imprime la boleta que arma el backend. Si el backend no responde, se imprime la plantilla local con los datos de la mesa (auditoría B-06) | `imprimirBoletaDelPedido` en `MesaWorkspace.jsx` → `getBoleta`, `ticketPrint.js` | `GET /orders/{id}/boleta` | datos del negocio y del local, ítems, propina, medio de pago |
 | Liberar mesa sin cobrar | «Liberar mesa» deja registro con motivo y cancela los pedidos abiertos sin cobrar. Se bloquea mientras hay un cobro con tarjeta en la máquina (#160) | `LiberarMesaModal.jsx` → `liberarMesa` | `POST /mesas/{id}/liberar` | `motivo` |
 
 ### 3.2 Camino AL_PASO (mostrador)
@@ -199,7 +200,7 @@ flowchart TD
 | Actividad | Qué hace el usuario/sistema | Componente técnico | API / Evento | Datos principales |
 |---|---|---|---|---|
 | Explorar catálogo | El cajero ve los productos disponibles del local, con su stock | catálogo de mostrador | `GET /products`, `GET /local-products`, `GET /categories` | `products`, `local_products.is_active/price`, stock del local |
-| Armar carrito | El cajero suma/resta cantidades de cada producto (carrito local, sin llamadas al backend). El stock no bloquea la venta: si el sistema tiene menos, solo se avisa que habrá que recontar (#147) | estado local del carrito | — | cantidades por producto, en memoria |
+| Armar carrito | El cajero suma/resta cantidades de cada producto (carrito local, sin llamadas al backend). El stock no bloquea la venta: si el sistema tiene menos, solo se avisa que habrá que recontar (#147). El carrito sobrevive a una recarga de la pestaña: se guarda en `sessionStorage` por local y turno, así que otro turno empieza con su propio carrito. No pasa a otra pestaña ni sobrevive a cerrarla (auditoría C-07) | `VentaDirectaView.jsx`, `useCarritoGuardado.js` | — | cantidades por producto, en `sessionStorage` con clave `gestflow-carrito:<local>:<turno>` |
 | Crear orden (al cobrar) | Al presionar "Cobrar", el carrito completo se convierte en una orden real de una sola vez — a diferencia de RESTAURANT, aquí la orden no existe hasta este momento. Si un producto falla, el pedido recién creado se cancela y el reintento va con una clave nueva (#159) | `handleCobrar` en `VentaDirectaView.jsx`; `[Backend]` `OrderService.create` + `add_item` | `POST /orders` (`source='mostrador'`, `mesa_id=null`), `POST /orders/{id}/items` por cada línea del carrito | `orders.local_id/caja_id/source`, `order_items.product_id/quantity` |
 | Pedidos sin cobrar | Venta directa lista los pedidos del turno que quedaron sin cobrar (por ejemplo, una venta que falló o un cobro con tarjeta que siguió en la máquina) para cobrarlos o cancelarlos. Mientras existan, no dejan terminar el turno (#159) | `VentaDirectaView.jsx` → `listPedidosSinCobrarDelTurno` | pedidos abiertos del turno | — |
 
@@ -207,13 +208,13 @@ flowchart TD
 
 | Actividad | Qué hace el usuario/sistema | Componente técnico | API / Evento | Datos principales |
 |---|---|---|---|---|
-| Abrir cobro | Con la orden ya creada, se abre la pantalla de cobro. Si la máquina ya tiene el cobro con tarjeta de ese pedido (se recargó la página u otra tablet lo envió), vuelve directo a la espera y no ofrece Efectivo (#160) | `MercadoPagoModal.jsx` | `GET /payments/point/orders/{id}/status` | `order.total`, `order.id` |
-| Propina | Opcional: «Sin propina», un porcentaje o un monto. Se muestra «Consumo + propina = total» | `MercadoPagoModal.jsx` | viaja con el cobro | monto de propina |
-| Cobro en efectivo | El cajero ingresa el monto recibido; la app calcula y muestra el vuelto | `handleConfirmCash` en `MercadoPagoModal.jsx` → `completeOrderCash` en `salesApi.js` | `PATCH /orders/{id}` con `status=completed`, `payment_method=cash` | `orders.payment_method='cash'`. El monto recibido y el vuelto **no se envían al servidor** (ver §6.1). |
+| Abrir cobro | Con la orden ya creada, se abre la pantalla de cobro. Si la máquina ya tiene el cobro con tarjeta de ese pedido (se recargó la página u otra tablet lo envió), vuelve directo a la espera y no ofrece Efectivo (#160). Si el turno del vendedor no tiene máquina de cobro, no se ofrece la tarjeta: «Tu turno no tiene máquina de cobro: solo puedes cobrar en efectivo.» Si no se pudo consultar las máquinas, se ofrece igual y el backend explica (auditoría B-08) | `MercadoPagoModal.jsx`, `maquinasCobro.js` | `GET /payments/point/orders/{id}/status`, máquinas del local | `order.total`, `order.id`, máquina del turno |
+| Propina | Opcional: «Sin propina», un porcentaje o un monto. Se muestra «Consumo + propina = total». El monto acepta solo números enteros, y una propina mayor que el consumo bloquea el cobro con «La propina no puede ser mayor que el consumo: revísala.» (auditoría B-15). Con propina, la ventana explica a dónde va: «En efectivo, la propina queda en la caja y se suma al cierre. Con tarjeta, se cobra en la máquina.» (B-02) | `MercadoPagoModal.jsx` | viaja con el cobro | monto de propina |
+| Cobro en efectivo | El cajero ingresa el monto recibido; la app calcula y muestra el vuelto. En una mesa, la pantalla conoce el estado del pedido y lo lleva antes por los estados que faltan (`preparing`, `ready`), así el cobro no empieza con un error 400 (auditoría C-03) | `handleConfirmCash` en `MercadoPagoModal.jsx` → `completeOrderCash` en `salesApi.js` | `PATCH /orders/{id}` con `status=completed`, `payment_method=cash` | `orders.payment_method='cash'`. El monto recibido y el vuelto **no se envían al servidor** (ver §6.1). |
 | Cobro con Point — enviar cobro | El sistema envía el cobro a la terminal física apenas se elige el método (débito o crédito en el lector). El monto lo pone el servidor (total + propina) | `handleSendToTerminal` → `cobroTarjeta.js`; `[Backend]` `create_point_charge` | `POST /payments/point/orders/{id}/charge` | `terminal_id`, `orders.payment_method='MERCADOPAGO_POINT'` |
 | Cobro con Point — esperar confirmación | La pantalla muestra "Esperando que el cliente pase la tarjeta..." y consulta el estado cada 3 segundos. Mientras espera, avisa antes de recargar o cerrar la pestaña, y «Cancelar orden» / «Liberar mesa» quedan bloqueados (#160) | `MercadoPagoModal.jsx`; `[Backend]` `get_point_order_status` | `GET /payments/point/orders/{id}/status`, cada 3s hasta que el backend marca el cobro como vencido (`point_charge_expired`) | estado del cobro (pendiente/aprobado/rechazado/cancelado/expirado) |
 | Cobro con Point — confirmación asíncrona | MercadoPago notifica el resultado del pago de forma independiente al polling | `[Backend]` webhook | `POST /payments/point/webhook` (en el backend) | `payment_id` de MercadoPago |
-| Cobro con Point — cancelar | El cajero cancela un cobro que quedó pendiente (cliente se arrepintió, terminal no responde, etc.). Si el backend responde 409 (el cobro ya está en curso en la terminal), la pantalla lo avisa y **sigue esperando** (#131). «Ya lo cancelé en la máquina» vuelve a consultar | `MercadoPagoModal.jsx` → `cancelarCobroEnTerminal`; `[Backend]` `cancel_point_charge` | `DELETE /payments/point/orders/{id}/charge` | estado del cobro pasa a cancelado |
+| Cobro con Point — cancelar | El cajero cancela un cobro que quedó pendiente (cliente se arrepintió, terminal no responde, etc.). Si el backend responde 409 (el cobro ya está en curso en la terminal), la pantalla lo avisa y **sigue esperando** (#131). Sin conexión, con un 5xx o con un 429 tampoco se da por cancelado: avisa que no se pudo confirmar y sigue esperando el pago (auditoría C-02). Un 404 (ya no había cobro) cuenta como cancelado. «Ya lo cancelé en la máquina» vuelve a consultar | `MercadoPagoModal.jsx` → `cancelarCobroEnTerminal`; `[Backend]` `cancel_point_charge` | `DELETE /payments/point/orders/{id}/charge` | estado del cobro pasa a cancelado |
 
 ### 3.4 Descuento de stock (compartido, automático — ocurre en el backend)
 
@@ -230,17 +231,19 @@ flowchart TD
 
 | Error | Causa | Qué ve el usuario | Cómo responde el sistema |
 |---|---|---|---|
-| Transición de estado inválida | Se intenta pasar la orden a un estado que no está permitido desde el estado actual (ej. saltar directo a `completed` en una mesa sin pasar por `preparing`/`ready`) | Mensaje de error genérico en la pantalla de cobro | Este frontend detecta el patrón de "transición inválida" y reintenta recorriendo los estados intermedios automáticamente antes de reportar error al usuario |
+| Transición de estado inválida | Se intenta pasar la orden a un estado que no está permitido desde el estado actual (ej. saltar directo a `completed` en una mesa sin pasar por `preparing`/`ready`) | Nada, si se resuelve solo | En una mesa, la pantalla recorre antes los estados que faltan, así que el 400 no aparece; si la cocina ya había avanzado el pedido, ese paso se salta (auditoría C-03). Si no se conoce el estado, se intenta completar y, ante el 400 por «transición inválida» (`err.status`), se recorren los estados intermedios y se reintenta |
 | Stock insuficiente | El sistema tiene menos stock que lo vendido | Venta directa avisa que habrá que recontar | La venta **no se bloquea** (#147): el backend deja el stock en 0 y anota el faltante en el historial |
 | Orden no encontrada | Se referencia una orden que no existe o ya no es visible para el usuario actual | La orden no aparece / error genérico | El backend responde 404 |
 | Sin turno propio | Quien vende no tiene su turno abierto hoy | Al entrar al punto de venta se le pide «¿Iniciar turno?»; si igual intenta crear la orden: "No hay caja abierta en este local. Abre una caja antes de vender." | Se rechaza la operación antes de crear/cobrar la orden |
 | Encargado de restaurante abre un pedido | En restaurante los pedidos los abre el mesero con su turno | "En un restaurante los pedidos los abre el mesero con su turno: el encargado no abre pedidos." | 403, antes de llamar al backend |
 | Clave de reintento ya usada | Se reintenta con otros datos una operación ya enviada | "Esta operación ya se había enviado con otros datos. Vuelve a intentarlo: se enviará como una nueva." | 409; la clave se renueva |
 | Agregar ítem a orden cerrada | Se intenta sumar un producto a una orden ya completada o cancelada | No debería ocurrir desde la UI normal (los botones de agregar se deshabilitan) | El backend rechaza la operación |
+| Propina mayor que el consumo | Se escribió una propina mayor que el consumo (casi siempre un cero de más) | "La propina no puede ser mayor que el consumo: revísala." | El botón de cobrar queda deshabilitado hasta corregirla (auditoría B-15) |
 | Monto insuficiente en efectivo | El monto ingresado por el cajero es menor al total de la orden | "El monto recibido debe ser al menos $X" | Se bloquea antes de llamar al backend — no se genera ninguna solicitud |
-| Pago con Point rechazado | La terminal informa que el pago fue rechazado | "Pago rechazado por la terminal. Podés intentar de nuevo." | Vuelve a la pantalla de selección de método de pago |
-| Cobro Point vencido | El backend marca el cobro como vencido (`point_charge_expired`) sin confirmación de pago | "No detectamos el pago en la terminal. Verificá que cobraste exactamente $X y volvé a enviar el cobro." | Deja de sondear (polling) y vuelve a selección de método |
+| Pago con Point rechazado | La terminal informa que el pago fue rechazado | "Pago rechazado por la terminal. Puedes intentar de nuevo." | Vuelve a la pantalla de selección de método de pago |
+| Cobro Point vencido | El backend marca el cobro como vencido (`point_charge_expired`) sin confirmación de pago | "No detectamos el pago en la terminal. Verifica que cobraste exactamente $X y vuelve a enviar el cobro." | Deja de sondear (polling) y vuelve a selección de método |
 | Cobro Point cancelado durante la espera | El cajero cancela manualmente un cobro pendiente | Vuelve a la pantalla de selección, sin mensaje de error | Si el backend responde 409 (el cobro sigue vivo en la terminal), la pantalla no lo da por cancelado: avisa y sigue esperando el resultado |
+| Cancelación sin confirmar | Se cancela un cobro con tarjeta, pero no hay conexión o el servidor responde 5xx/429 | "No se pudo confirmar la cancelación (sin conexión o el servidor no respondió). El cobro puede seguir en la máquina: revísala; seguimos esperando el pago." | Sigue esperando el pago; no vuelve a ofrecer Efectivo (auditoría C-02) |
 | Cobro todavía en la máquina | Se pulsa «Ya lo cancelé en la máquina» pero el lector sigue con el cobro | "La máquina todavía tiene el cobro activo. Cancélalo en el lector o espera a que venza (16 minutos)." | Sigue esperando |
 | Orden cancelada durante el cobro | La orden fue cancelada (por otro usuario u otro proceso) mientras se esperaba el pago | "La orden fue cancelada durante el cobro." | Deja de sondear (polling) |
 
@@ -253,7 +256,7 @@ flowchart TD
 | Determinar `sales_model` del local (gateway inicial) | redirección según tipo de local | resuelto al crear la orden | `locals.sales_model` (`RESTAURANT` \| `AL_PASO`) |
 | Seleccionar mesa | `MesaWorkspace.jsx` | `GET /mesas`, `GET /mesas/{id}` | `mesas.id`, `nombre`, `status` |
 | Construir pedido — RESTAURANT | `handleAgregarAlPedido` | `POST /orders`, `POST /orders/{id}/items` | `orders.*`, `order_items.product_id/quantity/unit_price` |
-| Avanzar estado al cobrar (RESTAURANT) | `completeOrder` en `salesApi.js` (ante un 400 por transición inválida recorre los estados intermedios) | `PATCH /orders/{id}` | `orders.status` (`open`→`preparing`→`ready`→`completed`) |
+| Avanzar estado al cobrar (RESTAURANT) | `completeOrder` en `salesApi.js` (con el estado del pedido recorre antes los que faltan; sin él, ante un 400 por transición inválida recorre los intermedios) | `PATCH /orders/{id}` | `orders.status` (`open`→`preparing`→`ready`→`completed`) |
 | Comanda | `ComandaActions.jsx` | `GET /orders/{id}/comanda` | ítems del pedido |
 | Crear orden — AL_PASO (carrito → orden de una vez, al cobrar) | `handleCobrar` en `VentaDirectaView.jsx` | `POST /orders` (`source='mostrador'`), `POST /orders/{id}/items` | `orders.*`, `order_items.product_id/quantity` |
 | Abrir cobro | `MercadoPagoModal.jsx` | — | `order.total`, `order.id` |
@@ -264,6 +267,7 @@ flowchart TD
 | Pedidos sin cobrar del turno | `VentaDirectaView.jsx` → `listPedidosSinCobrarDelTurno` | pedidos abiertos del turno | — |
 | Descuento de stock (DIRECT_STOCK) | `[Backend]` | disparado por el `PATCH /orders/{id}` que completa la orden | stock del local |
 | Registrar ingreso en caja | `[Backend]` | efecto colateral del `PATCH /orders/{id}` | monto, método de pago |
+| Boleta al cobrar (RESTAURANT) | `imprimirBoletaDelPedido` en `MesaWorkspace.jsx` | `GET /orders/{id}/boleta` (respaldo: plantilla local) | datos del negocio, ítems, propina, medio de pago |
 | Liberar mesa (solo RESTAURANT) | `handlePaymentSuccess` → `setMesaLibre` | `PATCH /mesas/{id}` `status=available` | `mesas.status` |
 
 ---
@@ -285,6 +289,7 @@ flowchart TD
 - `src/components/pos/MercadoPagoModal.jsx` — modal de cobro compartido (propina, efectivo y Point).
 - `src/components/pos/ComandaActions.jsx`, `src/components/pos/LiberarMesaModal.jsx`.
 - `src/lib/cobroTarjeta.js` — envío, consulta y cancelación del cobro con tarjeta.
+- `src/hooks/useCarritoGuardado.js` — carrito de venta directa guardado por local y turno.
 - `src/lib/salesApi.js` — capa de adaptación hacia Backend V2.
 - `src/lib/apiClient.js` — cliente HTTP base.
 

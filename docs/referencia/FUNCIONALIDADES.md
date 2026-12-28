@@ -1,6 +1,6 @@
 # Funcionalidades del Sistema Web — AUNARO
 
-> **Última actualización:** 2026-12-27 — MrCasuela (reescrito según el código de Develop: se quitan módulos apagados o eliminados, se suman caja, inventario unificado, máquinas POS y fondo de emergencia)
+> **Última actualización:** 2026-12-28 — MrCasuela (arreglos de la auditoría de noviembre / #189: propina, boleta de la mesa, carrito guardado, cobro sin máquina, propinas en la caja, locales del dueño, contraseña, errores y conexión, menú en tablet)
 
 Sistema de gestión para restaurantes y locales gastronómicos. Multi-local, multi-rol, con cobro con tarjeta vía MercadoPago Point. Este listado describe lo que **hoy** hace la web contra Backend V2 (rama Develop). Lo apagado se lista al final, en «Apagado o eliminado».
 
@@ -16,8 +16,8 @@ Para locales con mesas (`sales_model = RESTAURANT`). Menú «POS Restaurante →
 - **Crear, editar y dar de baja mesas**; las dadas de baja se ven aparte («Mesas dadas de baja») y se pueden reactivar.
 - **Juntar mesas** en un grupo y **separarlas**; al cobrar la mesa principal, el grupo se libera.
 - **Traspasar mesas** de un mesero a otro (si el traspaso sale a medias, se refresca y quedan solo las que fallaron).
-- **Pedido por mesa**: agregar productos, ver e imprimir la **comanda** desde la mesa.
-- **Cobro** en efectivo o con tarjeta (MercadoPago Point), con propina opcional. Si la mesa tiene dos pedidos, se cobran de a uno.
+- **Pedido por mesa**: agregar productos, ver e imprimir la **comanda** desde la mesa. La comanda solo lleva lo que se prepara en cocina; si el pedido no tiene platos de cocina, lo explica.
+- **Cobro** en efectivo o con tarjeta (MercadoPago Point), con propina opcional (solo enteros y no mayor que el consumo). Si la mesa tiene dos pedidos, se cobran de a uno. La boleta la arma el backend con los datos del negocio; si no responde, se imprime una plantilla local.
 - **Liberar mesa** sin cobrar, con motivo (cancela lo no cobrado).
 - En restaurante, el encargado no abre pedidos: los abre el mesero con su turno.
 
@@ -27,7 +27,7 @@ Para locales con mesas (`sales_model = RESTAURANT`). Menú «POS Restaurante →
 
 Para locales al paso (`sales_model = AL_PASO`). Menú «Punto de venta → Venta directa».
 
-- Listado de productos del local, **carrito** y cobro en un paso.
+- Listado de productos del local, **carrito** y cobro en un paso. El carrito sobrevive a una recarga de la pestaña (se guarda por local y turno).
 - El stock **no bloquea** la venta: si el sistema tiene menos, se avisa que habrá que recontar y el faltante queda en el historial del stock.
 - **Pedidos sin cobrar** del turno (ventas que fallaron o cobros que siguieron en la máquina), para cobrarlos o cancelarlos.
 - Boleta generada por el backend e impresa desde el navegador.
@@ -39,7 +39,8 @@ Para locales al paso (`sales_model = AL_PASO`). Menú «Punto de venta → Venta
 - El cobro se envía al lector físico apenas se elige «MercadoPago Point» (débito o crédito).
 - La pantalla espera y consulta el estado cada 3 segundos; también confirma el webhook de MercadoPago en el backend.
 - Mientras el cobro está en la máquina no se puede cobrar en efectivo, cancelar el pedido ni liberar la mesa, y el navegador avisa antes de recargar.
-- Si cancelar no se puede (409), el cobro sigue vivo y se sigue esperando.
+- Si cancelar no se puede (409), el cobro sigue vivo y se sigue esperando. Si no hay conexión para confirmar la cancelación, tampoco se da por cancelado: se avisa y se sigue esperando.
+- Si el turno no tiene máquina de cobro, solo se ofrece efectivo.
 - Idempotencia: los reintentos no duplican pedidos.
 
 ---
@@ -48,9 +49,9 @@ Para locales al paso (`sales_model = AL_PASO`). Menú «Punto de venta → Venta
 
 Ver el detalle en [`../proceso/PROCESO_CAJA_APERTURA_CIERRE.md`](../proceso/PROCESO_CAJA_APERTURA_CIERRE.md).
 
-- Cada vendedor **inicia su turno** al entrar al punto de venta (sin efectivo inicial) y lo **termina** al irse. En restaurante elige con qué máquina POS cobra.
-- **Caja y turnos** (Administración): abrir turnos de caja, registrar retiros, gastos e ingresos, supervisar (liberar máquina, forzar término) y **cerrar con arqueo** (conteo por billetes y monedas, nota si no cuadra, comprobante).
-- **«La caja física manda»** (bandera `cajaFisicaManda`, apagada por defecto): el encargado o el dueño abre y cierra la caja física contando el efectivo y el cierre va en dos pasos.
+- Cada vendedor **inicia su turno** al entrar al punto de venta (sin efectivo inicial) y lo **termina** al irse. En restaurante elige con qué máquina POS cobra; si el local no tiene ninguna, inicia el turno solo para efectivo («Iniciar turno sin tarjeta»).
+- **Caja y turnos** (Administración): abrir turnos de caja, registrar retiros, gastos e ingresos, supervisar (liberar máquina, forzar término) y **cerrar con arqueo** (conteo por billetes y monedas, nota si no cuadra, comprobante). El cierre, el comprobante y los resúmenes muestran las **propinas** por medio de pago. Un turno ya terminado se ve como «Terminado», no como abierto.
+- **«La caja física manda»** (bandera `cajaFisicaManda`, apagada por defecto): el encargado o el dueño abre y cierra la caja física contando el efectivo y el cierre va en dos pasos. Avisa si una caja quedó abierta desde un día anterior, y los turnos viejos sin apertura se cierran desde su resumen.
 - **Mis turnos**: el vendedor ve sus turnos y su resumen (solo lectura).
 - **Mesas no cobradas** (o pedidos no cobrados, en al paso): lo que quedó sin cobrar al cerrar, filtrado por días.
 
@@ -61,7 +62,7 @@ Ver el detalle en [`../proceso/PROCESO_CAJA_APERTURA_CIERRE.md`](../proceso/PROC
 Menú «Inventario», en una sola sección con tres partes:
 
 - **Resumen**: KPIs, por reponer, mermas de la semana, distribución del stock, «Hay que reponer» (con «Sumar unidades»), movimientos del día y los más vendidos.
-- **Productos**: tabla con precio, costo, stock actual, mínimo, máximo, nivel crítico, valor total, estado (Óptimo / Bajo / Crítico) y **«En venta» por local**. Filtros con su cantidad, búsqueda y categoría. «Nuevo producto» y «Editar producto» con **precio de venta** aparte del costo. Historial del stock por producto.
+- **Productos**: tabla con precio, costo, stock actual, mínimo, máximo, nivel crítico, valor total, estado (Óptimo / Bajo / Crítico) y **«En venta» por local**. Filtros con su cantidad, búsqueda y categoría. «Nuevo producto» y «Editar producto» con **precio de venta** aparte del costo; si el precio queda bajo el costo, se avisa sin bloquear. Historial del stock por producto.
 - **Platos preparados**: tarjetas con precio, costo, margen y «En venta»; nuevo, editar y quitar del menú. No llevan stock por unidades.
 
 ---
@@ -99,8 +100,8 @@ Menú «Inventario», en una sola sección con tres partes:
 | **Admin** (encargado) | Un solo local asignado: Administración, Inventario, Usuarios de su local, punto de venta (en restaurante no vende). |
 | **Empleado / Cajero** | Solo el punto de venta de su local (mesas o venta directa) y «Mis turnos». |
 
-- Alta de usuarios con rol y local; cambio de contraseña obligatorio cuando corresponde.
-- Un Admin o un vendedor no puede entrar a otro local cambiando la URL (`LocalIdGuard`, defensa en el cliente; la autoridad real es el backend).
+- Alta de usuarios con rol y local; cambio de contraseña obligatorio cuando corresponde. La contraseña nueva sigue la regla del backend (al menos 8 caracteres, una letra y un número, no de las más comunes, distinta de la actual) y se avisa antes de enviarla.
+- Un Admin o un vendedor no puede entrar a otro local cambiando la URL (`LocalIdGuard`), y el dueño solo abre los suyos: otro id vuelve a «Inicio» (`/admin`) con «Ese local no existe o no es tuyo» (`OwnerLocalGuard`). Es defensa en el cliente; la autoridad real es el backend.
 
 ---
 
@@ -140,8 +141,10 @@ Las banderas viven en `src/lib/v2Features.js`.
 | Característica | Detalle |
 |---|---|
 | **Modo oscuro / claro** | Interruptor en la barra, guardado en el navegador |
-| **Responsive** | Desktop, tablet y móvil |
+| **Responsive** | Desktop, tablet y móvil. Bajo 1024 px el menú lateral es desplegable |
 | **Carga rápida** | Code-splitting y lazy-loading por módulo |
-| **Autenticación** | JWT de Backend V2 con renovación automática de sesión (el token de renovación vive solo en memoria) |
+| **Autenticación** | JWT de Backend V2 con renovación automática de sesión (el token de renovación vive solo en memoria). Una caída breve del servidor no cierra la sesión: se muestra «No hay conexión con el servidor» y se reintenta sola cada 10 segundos |
+| **Errores** | Los errores de validación (422) se muestran en castellano y por campo; una página de error del proxy no se muestra tal cual. «Comprobar conexión» avisa si ya hay conexión |
+| **Accesibilidad** | El error del login se anuncia a los lectores de pantalla |
 | **Idempotencia** | Reintentos sin pedidos duplicados |
-| **CSP** | Política de seguridad de contenido inyectada en el build de producción |
+| **CSP y cabeceras** | Política de seguridad de contenido inyectada en el build de producción, con la huella del script inline calculada en cada build; nginx agrega cabeceras de seguridad (ver [`../seguridad/PROPUESTA_HEADERS_NGINX.md`](../seguridad/PROPUESTA_HEADERS_NGINX.md)) |
