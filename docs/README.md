@@ -1,6 +1,6 @@
 # Documentación — Gestflow-Frontend
 
-> **Última actualización:** 2026-12-28 — MrCasuela (registro de la auditoría de noviembre, CI_CD y cabeceras de nginx al día tras el #189)
+> **Última actualización:** 2026-12-28 — MrCasuela (nuevo manual de uso de la web por rol, #192)
 
 Índice de toda la documentación funcional y técnica del frontend web. Para desarrollo local, stack y estructura del proyecto, ver el [README de la raíz](../README.md).
 
@@ -26,11 +26,13 @@ Cada documento sigue la misma estructura: descripción (objetivo/actores/precond
 
 Estilo manual de usuario (pasos concretos) con ficha técnica breve al final de cada pantalla:
 
+- **[manuales/MANUAL_USO_WEB.md](manuales/MANUAL_USO_WEB.md)** — uso diario de la web por rol: dueño (Inicio, crear local, usuarios, máquinas y Mercado Pago), encargado (caja del día, vendedores, mesas) y vendedor (iniciar turno, vender en mesas o al paso, cobrar, terminar turno, Mis turnos), más Configuración y problemas frecuentes.
+
 - **[manuales/MANUAL_GESTOR_NEGOCIOS.md](manuales/MANUAL_GESTOR_NEGOCIOS.md)** — las 6 pantallas exclusivas de Superadmin (`/gestor/*`): franquicias, resumen global, detalle de negocio, auditoría, usuarios globales, observabilidad.
 - **[manuales/MANUAL_RRHH.md](manuales/MANUAL_RRHH.md)** — módulo de Recursos Humanos (`/local/:localId/rrhh`): empleados, turnos, permisos — incluye quién puede hacer qué según el rol. 🔴 Apagado (`hrModule: false`): sin menú ni ruta para ningún rol, código conservado para retomarlo.
 - **[manuales/MANUAL_POS_COMPLEMENTARIO.md](manuales/MANUAL_POS_COMPLEMENTARIO.md)** — Cocina (KDS, 🔴 apagada con `kitchenView: false`; la comanda se ve desde la mesa) y Reportes POS (funciona contra Backend V2, sin ítem en el menú).
 
-Pendiente: no hay todavía un manual de usuario de la web para el dueño, el encargado y el vendedor (ingreso, local, productos, venta, cobro, caja). Tampoco manuales de Inventario, Administración del local, Máquinas POS ni Fondo de emergencia; mientras tanto, ver `referencia/FUNCIONALIDADES_SISTEMA.md`.
+Pendiente (#192): manuales de Inventario, Administración del local, Máquinas POS y Fondo de emergencia; mientras tanto, ver `referencia/FUNCIONALIDADES_SISTEMA.md`.
 
 ## `referencia/` — Funcionalidades, integración y CI/CD
 
