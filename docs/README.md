@@ -1,6 +1,6 @@
 # Documentación — Gestflow-Frontend
 
-> **Última actualización:** 2026-12-27 — MrCasuela (índice al día con el código de Develop: caja con cierre, Cocina apagada, Reportes funcionando, pantallas apagadas marcadas)
+> **Última actualización:** 2026-12-28 — MrCasuela (registro de la auditoría de noviembre, CI_CD y cabeceras de nginx al día tras el #189)
 
 Índice de toda la documentación funcional y técnica del frontend web. Para desarrollo local, stack y estructura del proyecto, ver el [README de la raíz](../README.md).
 
@@ -37,10 +37,11 @@ Pendiente: no hay todavía un manual de usuario de la web para el dueño, el enc
 - **[referencia/FUNCIONALIDADES.md](referencia/FUNCIONALIDADES.md)** — listado de los módulos de la web a nivel de funcionalidad, con lo apagado o eliminado al final.
 - **[referencia/FUNCIONALIDADES_SISTEMA.md](referencia/FUNCIONALIDADES_SISTEMA.md)** — descripción más detallada por módulo y matriz de acceso por rol.
 - **[referencia/INTEGRATION_BACKEND_V2.md](referencia/INTEGRATION_BACKEND_V2.md)** — integración del frontend con Backend V2: auth, adaptadores, gestor superadmin y tabla de banderas (`src/lib/v2Features.js`).
-- **[referencia/CI_CD.md](referencia/CI_CD.md)** — pipeline de GitHub Actions: qué corre en cada etapa, branch protection en `main`, decisiones tomadas (por qué el lint solo bloquea archivos modificados, umbral de cobertura, etc.) y guía de uso para desarrollo.
+- **[referencia/CI_CD.md](referencia/CI_CD.md)** — pipeline de GitHub Actions: qué corre en cada etapa, branch protection en `main`, decisiones tomadas (lint completo bloqueante, umbral de cobertura, etc.) y guía de uso para desarrollo.
 
 ## `seguridad/` — Seguridad
 
 - **[seguridad/AUDITORIA_OWASP_2026-09-13.md](seguridad/AUDITORIA_OWASP_2026-09-13.md)** — auditoría OWASP del frontend.
 - **[seguridad/TAREAS_SECURITY_2026-09-16.md](seguridad/TAREAS_SECURITY_2026-09-16.md)** — tareas derivadas de la auditoría.
-- **[seguridad/PROPUESTA_HEADERS_NGINX.md](seguridad/PROPUESTA_HEADERS_NGINX.md)** — cabeceras de seguridad propuestas para nginx.
+- **[seguridad/PROPUESTA_HEADERS_NGINX.md](seguridad/PROPUESTA_HEADERS_NGINX.md)** — cabeceras de seguridad de nginx: cómo quedaron aplicadas en el repo (auditoría S-06) y la propuesta original.
+- **[seguridad/AUDITORIA_2026-11.md](seguridad/AUDITORIA_2026-11.md)** — auditoría de noviembre 2026, reconstruida desde los commits del #189 porque el informe original no está: qué se arregló de cada código, en qué commit, y qué códigos quedan en estado desconocido.

@@ -1,6 +1,6 @@
 # AUNARO — Frontend
 
-> **Última actualización:** 2026-12-27 — MrCasuela (archivo de entorno correcto, `VITE_CAJA_FISICA_MANDA`, módulos y estructura al día; sin el link roto a SEED_DATA)
+> **Última actualización:** 2026-12-28 — MrCasuela (servidor de desarrollo solo en localhost y `VITE_DEV_HOST`, variables del servidor de desarrollo van en la terminal, `VITE_CAJA_FISICA_MANDA` en el build de Docker, tests con Node 25)
 
 Sistema de gestión para restaurantes. Frontend React (web del dueño, el encargado y el vendedor).
 
@@ -56,6 +56,8 @@ cp .env.example .env.local   # VITE_API_URL=http://localhost:8000
 npm run dev                  # http://localhost:5173
 ```
 
+El servidor de desarrollo escucha solo en `localhost` (auditoría S-12). Para probarlo desde una tablet de la red, o dentro de Docker: `VITE_DEV_HOST=0.0.0.0 npm run dev`.
+
 Login seed V2: `admin@gestflow.dev` / `admin123`
 
 > **Ojo:** `.env.local.example` apunta al backend de **producción** (`VITE_API_URL=https://gestflow.mardev.cl`). Para desarrollo local copia `.env.example`, no ese.
@@ -67,15 +69,16 @@ En `dev`, Vite hace de proxy de `/api` y `/health` hacia `VITE_DEV_PROXY_TARGET`
 
 ### Variables de entorno
 
-Se leen al compilar (Vite). Van en `.env.local` (no se sube al repo):
+Las `VITE_*` de la app se leen al compilar (Vite) y van en `.env.local` (no se sube al repo). Las dos del servidor de desarrollo (`VITE_DEV_PROXY_TARGET`, `VITE_DEV_HOST`) las lee `vite.config.js` de `process.env`, así que van en la terminal (`VITE_DEV_HOST=0.0.0.0 npm run dev`): puestas en `.env.local` no tienen efecto.
 
 | Variable | Para qué |
 |---|---|
 | `VITE_API_URL` | URL del Backend V2 (ej. `http://localhost:8000`) |
 | `VITE_RECETAS_API_URL` | Recetas; las sirve el mismo Backend V2 — vacío o igual a `VITE_API_URL` |
 | `VITE_LOGIN_REDIRECT` | Redirección opcional luego del login (path relativo, ej. `/admin`) |
-| `VITE_DEV_PROXY_TARGET` | Destino del proxy de `dev` |
-| `VITE_CAJA_FISICA_MANDA` | `true` enciende «la caja física manda» (abrir/cerrar la caja física separado de los turnos). Apagada por defecto. Se enciende junto con `CAJA_FISICA_MANDA` del backend. El build de deploy hoy no la pasa |
+| `VITE_DEV_PROXY_TARGET` | Destino del proxy de `dev` (por defecto `http://127.0.0.1:8000`). Va en la terminal, no en `.env.local` |
+| `VITE_DEV_HOST` | Dirección donde escucha `npm run dev` (por defecto `localhost`; `0.0.0.0` para abrirlo a la red). Va en la terminal, no en `.env.local` |
+| `VITE_CAJA_FISICA_MANDA` | `true` enciende «la caja física manda» (abrir/cerrar la caja física separado de los turnos). Apagada por defecto. Se enciende junto con `CAJA_FISICA_MANDA` del backend. El `Dockerfile` la recibe como argumento de build con valor por defecto `false` (auditoría A-01), así que en producción sigue apagada mientras el compose del servidor no pase `true` |
 
 ### Postgres legacy (opcional)
 
@@ -95,6 +98,8 @@ npm run test:ui       # UI visual (Vitest)
 npm run test:coverage # cobertura
 npm run lint
 ```
+
+Con Node 25 o más nuevo, unos 79 tests fallan con `localStorage.* is not a function`: el `localStorage` global de Node tapa el de jsdom. No es un error del código; con Node 22 (`.nvmrc`, el mismo de la CI) pasan.
 
 ## Estructura
 
