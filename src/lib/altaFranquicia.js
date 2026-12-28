@@ -10,6 +10,7 @@
 import { createBusiness, createBusinessLocal } from './superAdminApi'
 import { createUser } from './apiClient'
 import { datosDeAlta, validarAlta } from './altaUsuario'
+import { claveAlAzar } from './reglaClave'
 import { SALES_MODEL } from './salesModel'
 
 export const FRANQUICIA_VACIA = {
@@ -43,9 +44,7 @@ export function validarAltaFranquicia(form) {
 /** Clave inicial al azar (sin caracteres que se confunden al dictarla). */
 export function generarClave(largo = 12) {
   const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-  const valores = new Uint32Array(largo)
-  crypto.getRandomValues(valores)
-  return Array.from(valores, (v) => alfabeto[v % alfabeto.length]).join('')
+  return claveAlAzar(alfabeto, largo)
 }
 
 function textoDe(e) {

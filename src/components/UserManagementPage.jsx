@@ -8,6 +8,7 @@ import {
   AVISO_VENDEDOR, LARGO_MINIMO_CONTRASENA, exigeCambioDeClave, ROL_LABEL, datosDeAlta, formatearRut, pideRut,
   localFijoDelAlta, puedeCrearUsuarios, rolConLocal, rolesAsignables, validarAlta,
 } from '../lib/altaUsuario'
+import { claveAlAzar } from '../lib/reglaClave'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 
@@ -35,8 +36,7 @@ const labelCls = 'block text-sm font-medium text-[hsl(var(--foreground))] mb-1'
 
 function generatePassword() {
   const chars = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%'
-  const randomValues = crypto.getRandomValues(new Uint32Array(12))
-  return Array.from(randomValues, (v) => chars[v % chars.length]).join('')
+  return claveAlAzar(chars)
 }
 
 export default function UserManagementPage() {
