@@ -33,37 +33,42 @@ La caja física queda con `pairing_status = paired` y un `terminal_id` asociado 
 
 ### 1.5 Alcance y fuera de alcance
 
-Dentro: los caminos de vinculación (crear caja nueva en MP, usar POS existente, resolver falta de dirección, falta de cuenta). Fuera: el detalle de la conexión OAuth de la cuenta MercadoPago del negocio (`CuentaMercadoPagoDrawer`), la asignación de máquinas a cajas, cobro en sí (cubierto en `PROCESO_VENTA.md`).
+Dentro: los caminos de vinculación (crear caja nueva en MP, usar POS existente, resolver falta de dirección, falta de cuenta). Fuera: el detalle de la conexión OAuth de la cuenta MercadoPago del negocio (`CuentaMercadoPagoDrawer`), el panel «Máquinas POS» de Caja y turnos, cobro en sí (cubierto en `PROCESO_VENTA.md`).
 
 ---
 
 ## 2. Diagrama BPMN (Mermaid)
 
-Máquina de estados literal del componente (comentario en el código, `CajaMpPairingModal.jsx:16-17`): `choose_method → loading_available → choose_existing → provisioning → needs_account → needs_location → awaiting_pairing → verifying → paired → error`.
+Máquina de estados literal del componente (comentario en el código, `CajaMpPairingModal.jsx:16-17`): `choose_method → loading_available → choose_existing → provisioning → needs_account → needs_oauth → needs_location → awaiting_pairing → verifying → paired → error`.
 
 ```mermaid
 flowchart TD
     Start(("Admin abre
-    Vincular MercadoPago")) --> Gw{Elige método}
+    Vincular máquina de cobro")) --> Gw{Elige método}
 
-    Gw -->|Usar POS existente| Load["Buscando POS
-    registrados en MP"]
-    Load --> List{"Hay POS
-    disponibles?"}
-    List -->|Sí| Choose[Elegir uno de la lista]
-    List -->|No| NoneMsg["Mensaje: conectá la cuenta
-    o creá una Caja nueva"]
-    Choose --> Assign[Asignar POS a esta caja]
+    Gw -->|Elegir una máquina que ya tengo| Load["Buscando máquinas:
+    sin caja, en otra caja y,
+    para el dueño, sin registrar"]
+    Load --> List{"Hay alguna
+    máquina?"}
+    List -->|Sí| Choose[Elegir una de la lista]
+    List -->|No| NoneMsg["Mensaje: revisar o agregar
+    en Máquinas POS"]
+    Choose --> Assign["Ponerla en esta caja
+    (registrarla antes si hace falta)"]
     Assign --> AssignResult{Resultado}
     AssignResult -->|paired de inmediato| Paired(("✅ Vinculada"))
     AssignResult -->|pendiente| Waiting
 
-    Gw -->|Crear Caja nueva en MP| Provision[Provisionar en MercadoPago]
+    Gw -->|Vincular una nueva con código QR| Provision[Provisionar en MercadoPago]
     Provision --> ProvResult{Resultado}
     ProvResult -->|falta cuenta MP| NeedsAcc["Conectar cuenta MP
     (solo el dueño; al encargado
     se le avisa)"]
     NeedsAcc --> Gw
+    ProvResult -->|cuenta conectada con token| NeedsOauth["Reconectar con
+    «Conectar con MercadoPago»"]
+    NeedsOauth --> Gw
     ProvResult -->|OK| Waiting["Esperando emparejar:
     escanear QR / elegir Caja
     en la terminal física"]
@@ -74,7 +79,7 @@ flowchart TD
     ProvResult -->|otro error| Err(["❌ Error, reintentar"])
 
     Waiting --> Verify["Admin confirma:
-    'Ya la vinculé, verificar'"]
+    'Ya la escaneé, comprobar'"]
     Verify --> VerResult{Verificación}
     VerResult -->|paired| Paired
     VerResult -->|todavía no| Waiting
@@ -90,9 +95,9 @@ flowchart TD
 
 | Actividad | Qué hace el usuario/sistema | Componente técnico | API / Evento | Datos principales |
 |---|---|---|---|---|
-| Elegir método | El admin decide entre "usar POS existente" o "crear Caja nueva" | `CajaMpPairingModal.jsx` (`choose_method`) | — | — |
-| Buscar POS disponibles | Lista los POS de la cuenta MP del negocio sin asignar todavía | `handleShowExisting` | `GET /locals/{localId}/mp/available-pos` | lista de POS (id, nombre) |
-| Asignar POS existente | Vincula un POS ya existente en MP a esta caja física | `handleSelectExisting` | `POST /cajas-fisicas/{cajaFisicaId}/mp/assign-existing` | `mercadopago_pos_id` |
+| Elegir método | El admin decide entre «Elegir una máquina que ya tengo» y «Vincular una nueva con código QR» | `CajaMpPairingModal.jsx` (`choose_method`) | — | — |
+| Buscar máquinas | Lista las del local sin caja o en otra caja y, para el dueño, las que Mercado Pago ve y GestFlow no (se suman cuando responden) | `handleShowExisting` → `lib/maquinasParaCaja.js` | `GET /locals/{localId}/mp/available-pos`, `GET /pos-machines?local_id=`, `GET /pos-machines/negocio` | nombre, caja actual, terminal |
+| Poner la máquina en la caja | Sin caja: la asigna. En otra caja: la mueve. Sin registrar: la agrega al local y la asigna | `handleSelectExisting` → `ponerMaquinaEnCaja` | `POST /cajas-fisicas/{id}/mp/assign-existing`, `PATCH /pos-machines/{id}`, `POST /webhooks/mercadopago-pos` | `mercadopago_pos_id`, `caja_fisica_id` |
 | Provisionar Caja nueva | Crea una Caja nueva del lado de MercadoPago para esta caja física | `handleProvision` | `POST /cajas-fisicas/{cajaFisicaId}/mp/provision` | — |
 | Falta la cuenta MP | Si el backend dice que el negocio no tiene cuenta conectada, el dueño puede conectarla desde el mismo modal; el encargado ve el aviso | `needs_account` | — | — |
 | Completar dirección del local | Si MP rechaza el provisioning por falta de dirección, se pide completarla | `handleSaveLocation` | `PUT /locals/{localId}/mp-location` | `street_name`, `city_name`, `state_name`, `latitude`, `longitude` |
@@ -106,8 +111,9 @@ flowchart TD
 | Error | Causa | Qué ve el usuario | Cómo responde el sistema |
 |---|---|---|---|
 | Falta dirección del local | MercadoPago rechaza el provisioning porque el local no tiene dirección cargada | Formulario de dirección | Pide completar y reintenta el provisioning automáticamente al guardar |
-| Sin POS disponibles | La cuenta MP no tiene POS sin asignar | "No encontramos POS sin asignar... conectá la cuenta o creá una Caja nueva" | Sugiere el otro camino |
-| Verificación sin éxito | El operador todavía no eligió esta Caja en la terminal física | "Todavía no detectamos la terminal. Verificá que hayas elegido esta Caja en la terminal y volvé a intentar." | Se queda en `awaiting_pairing`, permite reintentar verificar |
+| Sin máquinas para elegir | No hay ninguna sin caja, en otra caja ni sin registrar | «No hay otra máquina para poner en esta caja.» | Dueño: «Ir a Máquinas POS». Encargado: que la agregue el dueño |
+| Cuenta conectada con token | El provisioning exige la conexión OAuth | «La cuenta está conectada con un token…» | Paso `needs_oauth`, con «Volver» |
+| Verificación sin éxito | El operador todavía no eligió esta Caja en la terminal física | «Todavía no vemos la máquina. Revisa que en ella hayas elegido «Caja xxxxxxxx» y vuelve a comprobar.» | Se queda en `awaiting_pairing`, permite reintentar verificar |
 | Falta la cuenta de MercadoPago | El negocio no tiene cuenta conectada | Dueño: «Ir a Máquinas POS». Encargado: «La cuenta de MercadoPago la conecta el dueño del negocio, en Máquinas POS.» | Paso `needs_account`, con «Volver» |
 | Error genérico de API (provisioning, asignación, verificación) | Fallo de red o de MercadoPago | Mensaje de error + botón "Reintentar" | Vuelve a `choose_method` |
 
@@ -117,8 +123,8 @@ flowchart TD
 
 | Actividad BPMN | Componente técnico | API / Evento | Datos involucrados |
 |---|---|---|---|
-| Buscar POS disponibles | `handleShowExisting` | `GET /locals/{id}/mp/available-pos` | lista de POS MP |
-| Asignar POS existente | `handleSelectExisting` → `assignExistingMpPos` | `POST /cajas-fisicas/{id}/mp/assign-existing` | `mercadopago_pos_id` |
+| Buscar máquinas | `handleShowExisting` → `listarMaquinasParaCaja`, `listarMaquinasSinRegistrar` | `GET .../mp/available-pos`, `GET /pos-machines`, `GET /pos-machines/negocio` | máquinas y su caja |
+| Poner la máquina en la caja | `handleSelectExisting` → `ponerMaquinaEnCaja` | `assign-existing`, `PATCH /pos-machines/{id}`, `POST /webhooks/mercadopago-pos` | `caja_fisica_id` |
 | Provisionar Caja nueva | `handleProvision` → `provisionCajaFisicaMp` | `POST /cajas-fisicas/{id}/mp/provision` | — |
 | Completar dirección | `handleSaveLocation` | `PUT /locals/{id}/mp-location` | dirección + coordenadas |
 | Verificar emparejamiento | `handleVerify` → `verifyCajaFisicaMpPairing` | `POST /cajas-fisicas/{id}/mp/verify-pairing` | `pairing_status`, `terminal_id` |

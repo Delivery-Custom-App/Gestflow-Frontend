@@ -401,8 +401,8 @@ export default function TenantDetailPage() {
               <div>
                 <h3 className="text-sm font-bold text-[hsl(var(--foreground))]">Locales ({locals.length})</h3>
                 <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
-                  Activa <strong>comida al paso</strong> para locales sin mesas (solo caja + menú).
-                  Con mesas mantiene el POS de restaurante.
+                  Elige <strong>{SALES_MODEL_LABEL.AL_PASO}</strong> para locales sin mesas (solo caja y menú).
+                  <strong> {SALES_MODEL_LABEL.RESTAURANT}</strong> mantiene las mesas.
                 </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => setCreandoLocal(true)}>

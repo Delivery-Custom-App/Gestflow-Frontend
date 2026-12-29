@@ -10,7 +10,7 @@ const CAMPO = 'rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--backg
  * sin caja no se puede elegir para un turno. Solo se ofrecen las cajas activas
  * (el backend responde 400 con una desactivada).
  */
-export default function MaquinasDeLasCajas({ localId, cajasFisicas = [], puedeGestionar = false }) {
+export default function MaquinasDeLasCajas({ localId, cajasFisicas = [], puedeGestionar = false, recarga = 0, onCambio }) {
   const [maquinas, setMaquinas] = useState(null)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
@@ -28,7 +28,7 @@ export default function MaquinasDeLasCajas({ localId, cajasFisicas = [], puedeGe
       .then((filas) => { if (!ignore) { setMaquinas(filas); setError('') } })
       .catch((err) => { if (!ignore) { setMaquinas([]); setError(mensajeCajaFisica(err, 'No se pudieron cargar las máquinas')) } })
     return () => { ignore = true }
-  }, [localId, version])
+  }, [localId, version, recarga])
 
   const asignar = useCallback(async (maquina, cajaId) => {
     setGuardando(maquina.id)
@@ -38,12 +38,14 @@ export default function MaquinasDeLasCajas({ localId, cajasFisicas = [], puedeGe
       await asignarCajaAMaquina(maquina.id, cajaId || null)
       setAviso(cajaId ? `${maquina.nombre} quedó en ${nombreDe.get(String(cajaId)) || 'la caja'}.` : `${maquina.nombre} quedó sin caja.`)
       setVersion((v) => v + 1)
+      // La tabla «Cajas físicas» dice cuál está vinculada: se vuelve a leer.
+      onCambio?.()
     } catch (err) {
       setError(mensajeCajaFisica(err, 'No se pudo asignar la caja'))
     } finally {
       setGuardando('')
     }
-  }, [nombreDe])
+  }, [nombreDe, onCambio])
 
   if (maquinas === null) return <p className="text-sm text-[hsl(var(--muted-foreground))]">Cargando las máquinas…</p>
 
