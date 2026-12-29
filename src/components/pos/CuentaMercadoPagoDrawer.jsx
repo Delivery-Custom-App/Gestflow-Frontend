@@ -118,13 +118,22 @@ export default function CuentaMercadoPagoDrawer({ localId, cantidadLocales = 1, 
       }
     }
 
-    // Poll for popup closure in case user closes without completing
-    const pollInterval = setInterval(() => {
-      if (popup.closed) {
-        window.removeEventListener('message', onMessage)
-        clearInterval(pollInterval)
-        setOauthConnecting(false)
-        oauthCleanupRef.current = null
+    // La ventana se cerró sin aviso reconocido: o la persona la cerró, o la página de retorno
+    // vive en otra dirección (un túnel). Quien sabe si quedó conectada es el backend.
+    const pollInterval = setInterval(async () => {
+      if (!popup.closed) return
+      window.removeEventListener('message', onMessage)
+      clearInterval(pollInterval)
+      setOauthConnecting(false)
+      oauthCleanupRef.current = null
+      try {
+        const status = await apiRequest(`/locals/${localId}/mp-settings`)
+        if (status?.configured) {
+          setMpStatus(status)
+          toast.success('¡Cuenta MercadoPago conectada!')
+        }
+      } catch {
+        // El panel queda como estaba; se vuelve a consultar al abrirlo.
       }
     }, 800)
 

@@ -72,8 +72,8 @@ Para volver al resumen del negocio desde dentro de un local, usa **«Inicio»** 
 3. Escribe la **dirección** y pulsa **«Buscar dirección»** para elegirla en el mapa. La web no busca mientras escribes, porque las reglas de uso del mapa no lo permiten. Si no encuentra la dirección, el local se crea igual, pero no aparece en el mapa.
 4. Si quieres, agrega un **teléfono**.
 5. Elige el **tipo de local**:
-   - **«Con mesas (restaurante)»:** se atiende con mesas, pedidos por mesa y comanda;
-   - **«Comida al paso (caja + menú, sin mesas)»:** se vende en el mostrador con un carrito.
+   - **«Restaurante»:** se atiende con mesas, pedidos por mesa y comanda;
+   - **«Local al paso»:** se vende en el mostrador con un carrito.
 
    El tipo decide qué pantalla de venta usa el local.
 6. Pulsa **«Crear local»**.

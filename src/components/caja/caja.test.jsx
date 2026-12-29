@@ -292,7 +292,8 @@ describe('MaquinasDeLasCajas (#140)', () => {
     ])
     asignarCajaAMaquina.mockResolvedValue({})
     const user = userEvent.setup()
-    render(<MaquinasDeLasCajas localId="loc-1" cajasFisicas={CAJAS} puedeGestionar />)
+    const onCambio = vi.fn()
+    render(<MaquinasDeLasCajas localId="loc-1" cajasFisicas={CAJAS} puedeGestionar onCambio={onCambio} />)
     const [barra, terraza] = within(await screen.findByRole('list', { name: 'Máquinas POS del local' })).getAllByRole('listitem')
     expect(barra).toHaveTextContent('Sin caja: no se puede elegir para un turno')
     expect(terraza).toHaveTextContent('En Caja principal')
@@ -301,6 +302,8 @@ describe('MaquinasDeLasCajas (#140)', () => {
     await user.selectOptions(select, 'cf-1')
     expect(asignarCajaAMaquina).toHaveBeenCalledWith('pm-1', 'cf-1')
     expect(await screen.findByRole('status')).toHaveTextContent('Point barra quedó en Caja principal')
+    // La tabla de cajas se entera y deja de decir «Sin vincular».
+    expect(onCambio).toHaveBeenCalled()
   })
 })
 

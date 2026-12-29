@@ -38,6 +38,19 @@ describe('CuentaMercadoPagoDrawer', () => {
     expect(apiRequest).toHaveBeenCalledWith('/locals/l1/mp-settings', { method: 'PUT', body: { access_token: 'token-de-prueba' } })
   })
 
+  it('si la ventana de Mercado Pago se cierra sin que llegue su aviso, consulta y muestra la cuenta conectada', async () => {
+    conectada = false
+    const ventana = { closed: false }
+    vi.stubGlobal('open', vi.fn(() => ventana))
+    const user = userEvent.setup()
+    montar()
+    await user.click(await screen.findByRole('button', { name: /Conectar con MercadoPago/ }))
+    // Autorizó: el backend ya la tiene, pero el aviso llegó de otra dirección y se descartó.
+    conectada = true
+    ventana.closed = true
+    expect(await screen.findByText('Cuenta conectada', {}, { timeout: 3000 })).toBeInTheDocument()
+  })
+
   it('antes de desconectar avisa que alcanza a todos los locales; si se cancela, no hace nada', async () => {
     conectada = true
     const confirmar = vi.fn(() => false)

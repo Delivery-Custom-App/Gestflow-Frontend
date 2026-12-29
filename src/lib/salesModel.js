@@ -5,8 +5,8 @@ export const SALES_MODEL = {
 }
 
 export const SALES_MODEL_LABEL = {
-  RESTAURANT: 'Con mesas (restaurante)',
-  AL_PASO: 'Comida al paso (caja + menú)',
+  RESTAURANT: 'Restaurante',
+  AL_PASO: 'Local al paso',
 }
 
 /** Etiqueta corta para columnas de tabla (ej. "Tipo de local" en el Inicio del dueño). */

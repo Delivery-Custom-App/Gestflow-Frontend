@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TELEFONO_MAX, normalizarTelefono, validarTelefono } from '../lib/localsApi'
 import { invalidarLocales } from '../lib/cacheLocales'
+import { SALES_MODEL, SALES_MODEL_LABEL } from '../lib/salesModel'
 import { buscarDirecciones, geocodeAddress, ubicacionDesdeNominatim } from '../lib/geocoding'
 
 function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
@@ -284,8 +285,8 @@ function CreateLocalDrawer({ isOpen, onClose, onSuccess }) {
               disabled={isBusy}
               className="flex h-10 w-full rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
             >
-              <option value="RESTAURANT">Con mesas (restaurante)</option>
-              <option value="AL_PASO">Comida al paso (caja + menú, sin mesas)</option>
+              <option value={SALES_MODEL.RESTAURANT}>{SALES_MODEL_LABEL.RESTAURANT}</option>
+              <option value={SALES_MODEL.AL_PASO}>{SALES_MODEL_LABEL.AL_PASO}</option>
             </select>
             <p className="text-xs text-[hsl(var(--muted-foreground))]">
               Al paso oculta mesas/cocina y deja venta de mostrador con menú.

@@ -152,6 +152,17 @@ describe('MercadoPagoModal · el cobro sigue vivo en la máquina (#160)', () => 
     expect(await screen.findByText('Pago detectado')).toBeInTheDocument()
   })
 
+  it('el pago detectado muestra los datos de la tarjeta, sin el JSON técnico', async () => {
+    getPointOrderStatus.mockResolvedValue({
+      order_status: 'COMPLETED',
+      point_charge_active: false,
+      payment_detail: { payment_type_id: 'debit_card', card_last_four: '1234', authorization_code: 'A-77' },
+    })
+    montar()
+    expect(await screen.findByText('A-77')).toBeInTheDocument()
+    expect(screen.queryByText(/JSON/)).not.toBeInTheDocument()
+  })
+
   it('mientras espera la tarjeta, avisa antes de recargar o cerrar la página', async () => {
     getPointOrderStatus.mockResolvedValue({ order_status: 'OPEN', point_charge_active: true })
     montar()

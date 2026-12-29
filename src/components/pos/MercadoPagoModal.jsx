@@ -460,10 +460,6 @@ export default function MercadoPagoModal({ open, orderId, createdAt, estadoPedid
                     <p className="text-xs text-green-800">Últimos 4: <span className="font-bold">**** {paymentDetail.card_last_four}</span></p>
                     <p className="text-xs text-green-800">Cuotas: <span className="font-bold">{paymentDetail.installments}</span></p>
                     <p className="text-xs text-green-800">Autorización: <span className="font-bold">{paymentDetail.authorization_code}</span></p>
-                    <details className="mt-2">
-                      <summary className="text-xs text-green-600 cursor-pointer">Ver JSON completo</summary>
-                      <pre className="text-xs text-green-700 mt-1 bg-green-100 rounded p-2 overflow-auto max-h-40 whitespace-pre-wrap">{JSON.stringify(paymentDetail, null, 2)}</pre>
-                    </details>
                   </div>
                 )}
               </div>

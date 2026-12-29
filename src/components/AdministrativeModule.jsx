@@ -783,7 +783,7 @@ function FlujoCajaContent({ localId, localNombre = '', cierra = '', usuarioActua
       )}
       {conPartes && parte === 'cajas' && (
         <Panel title="Máquinas POS" sub="Toda máquina pertenece a una caja física: quien la usa queda en esa caja y ahí busca el vuelto">
-          <MaquinasDeLasCajas localId={localId} cajasFisicas={cajasFisicasList} puedeGestionar={puedeGestionarCaja} />
+          <MaquinasDeLasCajas localId={localId} cajasFisicas={cajasFisicasList} puedeGestionar={puedeGestionarCaja} recarga={version} onCambio={onRefresh} />
         </Panel>
       )}
     </div>

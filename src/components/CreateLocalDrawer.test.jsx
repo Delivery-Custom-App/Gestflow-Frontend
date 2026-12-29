@@ -48,6 +48,12 @@ describe('CreateLocalDrawer — ubicación del local', () => {
 
   const montar = () => render(<CreateLocalDrawer isOpen onClose={onClose} onSuccess={onSuccess} />)
 
+  it('el modo de venta se elige entre «Restaurante» y «Local al paso»', () => {
+    montar()
+    const opciones = [...screen.getByLabelText(/Modo de venta/).options].map((o) => o.textContent)
+    expect(opciones).toEqual(['Restaurante', 'Local al paso'])
+  })
+
   it('guarda la dirección y las coordenadas que ya había resuelto', async () => {
     responderNominatim([RESULTADO_NOMINATIM])
     const user = userEvent.setup()
